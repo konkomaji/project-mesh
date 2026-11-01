@@ -41,10 +41,11 @@ cryptography (`CRYPTOGRAPHY.md`) as before. The pivot changed the product, not t
 ## 3. Fact-check and illegal-content handling
 
 - **Community Notes model.** Any user can attach a note to a post. Notes are gossiped the
-  same way posts are. **Unsigned in the version 1 build** (`docs/IMPLEMENTATION-STATUS.md`),
-  same gap plain broadcast chat already has: nothing stops one device submitting many notes
-  or ratings under no identity to move a score. Signing notes/ratings is a real follow-up,
-  not done.
+  same way posts are, signed with the submitting device's long-term key
+  (`docs/IMPLEMENTATION-STATUS.md`). Rating scores dedupe by verified signer rather than by
+  raw broadcast count. This stops one device submitting unlimited distinct-looking ratings
+  under no identity at all; it does not stop a device wiping or reinstalling for a fresh
+  identity and rating again, by design (no phone number, no account).
 - **Decentralized scoring.** The scoring algorithm is public and deterministic. Any client or
   relay computes the same score locally from the same synced events. No single scorer is
   authoritative.

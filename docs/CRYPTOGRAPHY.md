@@ -139,8 +139,14 @@ a long time, this matters here more than for a real-time chat app.
   through several relays. Each relay peels one layer and learns only the next hop: **no single
   relay learns both source and destination**, providing **relationship anonymity within the
   mesh**.
-- Sphinx packets are **fixed-size** and bit-wise unlinkable across hops, resisting simple
-  size/shape correlation by an on-path relay.
+- The route length is fixed at 3 hops for every packet, so hop *count* never itself leaks
+  information. **Real Sphinx packets are also fixed-*size* across every hop position** (one
+  reused blinded ephemeral key makes this possible); the implementation built 2026-11-01
+  (`core/src/crypto/onion.rs`) uses one independent ephemeral key per hop instead, simpler to
+  implement correctly, at a stated cost: packet size shrinks by one layer's framing at every
+  hop, so an on-path adversary who can compare multiple packets' lengths can infer a packet's
+  position in its route. A real, currently unmitigated gap, not glossed over here; closing it
+  means implementing the single-blinded-ephemeral construction as a follow-up.
 - **Bounds:** this defends against *individual* curious/malicious relays and
   local observers. It does **not** defend against a **global passive adversary** who can observe
   all radio emissions and perform end-to-end timing correlation: that is an explicit non-goal

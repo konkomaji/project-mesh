@@ -79,9 +79,13 @@ forward-secret messaging and a green reproducible build on F-Droid.
   that does not exist.
 - I validate Android to iOS BLE bridging.
 - I add more languages and tune performance and battery across device classes.
-- **Onion routing (Sphinx), as a fallback only.** It engages when a device has internet
+- **Onion routing (Sphinx-style), as a fallback only.** It engages when a device has internet
   connectivity and traffic would otherwise leave the offline mesh, or when a connection has been
   exposed and needs an anonymity layer on top. It is not the default path for every message.
+  **The crypto itself was built 2026-11-01, ahead of this phase's own schedule, on explicit
+  request** (`core/src/crypto/onion.rs`, `docs/IMPLEMENTATION-STATUS.md` has the real detail and
+  the one stated limitation against Sphinx's own fixed-size guarantee). Still open, still
+  Phase 2 scope: route selection, mesh-forwarding wiring, and on-device verification.
 - **Independent external security audit.** This is a hard gate before any general-availability
   release, not a nice-to-have.
 
