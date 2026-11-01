@@ -31,8 +31,9 @@ transport stay exactly as they were. Only the app-level feature set and framing 
 - **Android app:** Kotlin and Compose UI, a real BLE GATT driver, a real Wi-Fi Direct driver, and
   a foreground-service relay. OEM battery-whitelist guidance for the device vendors that need it.
 - **Messaging:** Direct, Group, Channel, and a Broadcast primitive I built for the app's earlier
-  features. I reuse Broadcast as a starting point for Feed posts in Phase 1 below, though posts
-  need new work on top of it (signing, geohash tagging, image references).
+  features. Feed posts, Community Notes, and ratings (Phase 1 below) reuse Broadcast with a
+  magic-byte-prefixed app-layer framing, geohash tagging, and image references on top. Still
+  missing: signing, the one real gap every Broadcast-based feature in this app shares.
 - **Localization foundation:** the framework exists. English ships today. Bengali is paused, not
   deleted, see `docs/PROGRESS.md` for why.
 - **Distribution:** F-Droid and a signed direct APK. App stores are not the primary channel,
@@ -40,7 +41,8 @@ transport stay exactly as they were. Only the app-level feature set and framing 
 - **Testing:** a DTN simulation harness, a wire-parser fuzzing harness, and on-device tests on
   low-end hardware.
 
-**What the pivot adds, not yet built:**
+**What the pivot adds, built 2026-11-01 but not yet verified on-device**
+(`docs/IMPLEMENTATION-STATUS.md` has the real per-feature detail and gaps):
 - **Feed, as geohash-scoped rooms.** Posts carry a geohash tag at a precision the user picks,
   from a city block up to a country. This is Bitchat's own pattern, not an invention of mine.
 - **Nostr relay bridge.** Any device in a local mesh cluster that reaches the internet, even

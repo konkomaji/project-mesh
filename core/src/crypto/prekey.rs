@@ -156,8 +156,8 @@ impl PrekeyBundle {
     }
 
     /// Wire-serialize this bundle for transport — see `docs/ROUTING-PROTOCOL.md` §5.1 for the
-    /// transport decision (a magic-byte-prefixed Broadcast envelope, same pattern as the civic
-    /// post classes). Fixed layout: `[verifying_key:32][agreement_key:32]
+    /// transport decision (a magic-byte-prefixed Broadcast envelope, same pattern `AppPost.kt`
+    /// uses for Feed posts and Community Notes). Fixed layout: `[verifying_key:32][agreement_key:32]
     /// [signed_prekey_public:32][signed_prekey_signature:64][has_one_time_prekey:1]
     /// [one_time_prekey_public:32]?`.
     pub fn to_bytes(&self) -> Vec<u8> {

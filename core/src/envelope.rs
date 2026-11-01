@@ -19,7 +19,7 @@ impl EnvelopeId {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Addressing {
-    /// "Everyone nearby" — e.g. disaster bulletins.
+    /// "Everyone nearby" — e.g. Feed posts, Community Notes, plain chat.
     Broadcast,
     /// Passphrase-derived shared channel key; no owner, no server.
     Channel([u8; 32]),

@@ -718,9 +718,10 @@ The phased plan is maintained in [`docs/ROADMAP.md`](docs/ROADMAP.md). In brief:
   change: the Rust core (identity, Noise, Double Ratchet, PQXDH, MLS groups, Argon2id
   channels, the store-carry-forward engine, encryption at rest, 191 tests), the Android BLE/
   Wi-Fi Direct drivers, and Direct/Group/Channel messaging, all verified on-device. What the
-  pivot adds, not yet built: the Feed as geohash-scoped rooms, the Nostr relay bridge,
-  Community Notes-style fact-checking with client-side filtering, the image thumbnail/relay
-  split, and one-shot location sharing.
+  pivot adds, built but not yet verified on-device: the Feed as geohash-scoped rooms, the
+  Nostr relay bridge, Community Notes-style fact-checking with client-side filtering, the
+  image thumbnail/relay split, and one-shot location sharing (`docs/IMPLEMENTATION-STATUS.md`
+  has the real per-feature detail and gaps).
 - **Phase 2, Reach and hardening.** iOS front-end, paused but not dropped; additional
   languages; performance tuning for low-end devices; the onion-routing fallback option;
   an independent security audit before any general-availability release.

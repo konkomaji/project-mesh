@@ -210,7 +210,7 @@ mod tests {
     fn an_irrelevant_early_contact_does_not_disturb_later_delivery() {
         // Node 2 and node 3 happen to meet before the envelope could possibly have reached either
         // of them (a genuinely idle contact, same as two strangers passing by) -- proves this is
-        // harmless noise, not something that has to be scheduled around. Real disaster-mesh
+        // harmless noise, not something that has to be scheduled around. Real opportunistic-mesh
         // contact timing includes plenty of contacts that turn out to carry nothing new.
         let mut sim = Simulation::new(4, "irrelevant-early-contact");
         let e = env(8, 2);
