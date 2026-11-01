@@ -3,15 +3,17 @@
 //! This is the FFI boundary the Android/iOS native layers bind to via generated Kotlin/Swift.
 //! Everything else in this crate is plain Rust, used directly by tests and by this module.
 //!
-//! **Status:** identity, the Noise `XX` handshake, the Double Ratchet session, the
+//! **Status:** identity (including content signing, `sign`/`verifying_key_bytes`/
+//! `verify_content_signature`), the Noise `XX` handshake, the Double Ratchet session, the
 //! store-carry-forward engine (in-memory `FfiStore`, standalone durable `FfiEncryptedStore`,
-//! and the two wired together as `FfiDurableStore` — use that one in a real app), and passphrase
-//! `Channel`s (`FfiChannel`) are exported. Envelopes cross the boundary as opaque wire bytes
+//! and the two wired together as `FfiDurableStore` — use that one in a real app), passphrase
+//! `Channel`s (`FfiChannel`), and the Sphinx-style onion-routing fallback (`onion_build_packet`/
+//! `onion_peel_layer`) are exported. Envelopes cross the boundary as opaque wire bytes
 //! (`envelope_pack` / `envelope_unpack`) rather than a rich typed object, matching
 //! `docs/ARCHITECTURE.md` §1's "dumb byte pipe" native layer — `FfiChannel::seal`'s output is
 //! handed to `envelope_pack` as `sealed` with `addressing_tag=1` and `addressing_target` set to
 //! `FfiChannel::selector_hex`'s bytes, exactly like any other envelope; no new pack/unpack path
-//! was needed. Not exported yet: MLS groups, onion routing, and the
+//! was needed. Not exported yet: MLS groups (that's `ffi_groups.rs`, exported there) and the
 //! `MeshTransport`/`MeshTransportSink` callback interfaces (those need native drivers to call
 //! against, which don't exist yet). Tracked in `docs/IMPLEMENTATION-STATUS.md`.
 
@@ -125,6 +127,93 @@ impl FfiIdentity {
     /// `Fingerprint::safety_string`.
     pub fn safety_string(&self) -> String {
         self.inner.public().fingerprint().safety_string()
+    }
+
+    /// Sign arbitrary app-layer content with this identity's long-term Ed25519 key. Added for
+    /// content signing on Feed posts, Community Notes, and ratings (`betar-app`'s `AppPost.kt`),
+    /// which until now were unsigned Broadcast payloads anyone nearby could fabricate under no
+    /// identity at all. Returns the raw 64-byte Ed25519 signature; pair with
+    /// [`verifying_key_bytes`](Self::verifying_key_bytes) so a verifier has both halves without
+    /// needing this device's unrelated X25519 agreement key.
+    pub fn sign(&self, message: Vec<u8>) -> Vec<u8> {
+        self.inner.sign(&message).to_bytes().to_vec()
+    }
+
+    /// This identity's 32-byte Ed25519 verifying key, the half a [`sign`](Self::sign) verifier
+    /// actually needs (see [`crate::identity::PublicIdentity::verifying_key_bytes`]'s own doc for
+    /// why this is deliberately not the full 64-byte `PublicIdentity`).
+    pub fn verifying_key_bytes(&self) -> Vec<u8> {
+        self.inner.public().verifying_key_bytes().to_vec()
+    }
+
+    /// This identity's 32-byte X25519 agreement public key, the same key already published for
+    /// Noise/X3DH, reused as this device's [`crate::crypto::onion::RelayAddress`] (optional
+    /// onion-routing fallback, `docs/CRYPTOGRAPHY.md` §7.3) rather than minting a second,
+    /// separate onion-only keypair with its own discovery mechanism.
+    pub fn agreement_key_bytes(&self) -> Vec<u8> {
+        self.inner.public().agreement.as_bytes().to_vec()
+    }
+}
+
+/// Verify an app-layer content signature produced by [`FfiIdentity::sign`], given only the
+/// signer's verifying key bytes (e.g. carried alongside a Feed post/Note/rating on the wire) —
+/// a free function, not an [`FfiIdentity`] method, since the verifier generally has no
+/// [`FfiIdentity`] for a remote signer, only these raw bytes. Fails closed: returns `false` on
+/// a malformed key, a malformed signature, or a signature that doesn't match, never panics on
+/// attacker-controlled input.
+#[uniffi::export]
+pub fn verify_content_signature(verifying_key: Vec<u8>, message: Vec<u8>, signature: Vec<u8>) -> bool {
+    crate::identity::verify_standalone(&verifying_key, &message, &signature)
+}
+
+/// Exactly how many hops [`onion_build_packet`] requires `route` to have, every time
+/// (`crate::crypto::onion::HOP_COUNT`) — exported as a function rather than a `const` since
+/// UniFFI does not export plain constants; a native caller should ask this rather than
+/// hard-coding the number twice.
+#[uniffi::export]
+pub fn onion_hop_count() -> u32 {
+    crate::crypto::onion::HOP_COUNT as u32
+}
+
+/// What peeling one onion layer revealed, crossing the FFI boundary (mirrors
+/// [`crate::crypto::onion::PeelResult`], which cannot cross directly since it isn't
+/// UniFFI-annotated).
+#[derive(uniffi::Enum)]
+pub enum FfiOnionPeel {
+    Final { payload: Vec<u8> },
+    Forward { next_hop: Vec<u8>, packet: Vec<u8> },
+}
+
+/// Build a Sphinx-style onion packet (`crate::crypto::onion`, optional Direct-message fallback
+/// routing, `docs/CRYPTOGRAPHY.md` §7.3) carrying `payload` through `route`. `route` must have
+/// exactly [`onion_hop_count`] entries, each a relay's 32-byte X25519 agreement public key
+/// (see [`FfiIdentity::agreement_key_bytes`]), in forwarding order. Route selection — which
+/// relays, in what order — is this call's caller's job, not this function's.
+#[uniffi::export]
+pub fn onion_build_packet(route: Vec<Vec<u8>>, payload: Vec<u8>) -> Result<Vec<u8>, FfiError> {
+    use crate::crypto::onion::{build_packet, RelayAddress, HOP_COUNT};
+    if route.len() != HOP_COUNT {
+        return Err(FfiError::Malformed(format!("onion route must have exactly {HOP_COUNT} hops, got {}", route.len())));
+    }
+    let mut addresses = [RelayAddress([0u8; 32]); HOP_COUNT];
+    for (i, hop) in route.iter().enumerate() {
+        let bytes: [u8; 32] = hop
+            .as_slice()
+            .try_into()
+            .map_err(|_| FfiError::Malformed("each onion route hop must be exactly 32 bytes".into()))?;
+        addresses[i] = RelayAddress(bytes);
+    }
+    build_packet(&addresses, &payload).map_err(FfiError::from)
+}
+
+/// Peel exactly one layer off `packet` using `my_identity`'s existing agreement key. See
+/// [`crate::crypto::onion::peel_layer`] for the real logic this wraps.
+#[uniffi::export]
+pub fn onion_peel_layer(my_identity: &FfiIdentity, packet: Vec<u8>) -> Result<FfiOnionPeel, FfiError> {
+    use crate::crypto::onion::{peel_layer, PeelResult};
+    match peel_layer(&my_identity.inner, &packet)? {
+        PeelResult::Final(payload) => Ok(FfiOnionPeel::Final { payload }),
+        PeelResult::Forward { next_hop, packet } => Ok(FfiOnionPeel::Forward { next_hop: next_hop.0.to_vec(), packet }),
     }
 }
 

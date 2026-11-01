@@ -1,13 +1,13 @@
 //! X3DH-style asynchronous session bootstrap. See `docs/CRYPTOGRAPHY.md` §4.2.
 //!
 //! `crypto::session` establishes a [`DoubleRatchet`] from a completed **interactive** Noise `XX`
-//! handshake — both parties have to be in range at the same time. Store-and-forward messaging
+//! handshake; both parties have to be in range at the same time. Store-and-forward messaging
 //! needs the other case: Alice wants to seal a first message to Bob even though the two of them
 //! are never simultaneously in radio range. This module is that bootstrap.
 //!
 //! Protocol (X3DH, following Signal's construction): Bob periodically publishes a
 //! **[`SignedPrekey`]** (an X25519 keypair, signed by his long-term Ed25519 identity key) and a
-//! batch of single-use **[`OneTimePrekey`]**s, bundled as a [`PrekeyBundle`] — how a bundle
+//! batch of single-use **[`OneTimePrekey`]**s, bundled as a [`PrekeyBundle`]; how a bundle
 //! reaches Alice (in-person exchange alongside the identity fingerprint, or gossiped through the
 //! mesh as a signed envelope class) is a routing-layer question, out of scope for this module,
 //! which only implements the cryptographic bootstrap once Alice already has one.
@@ -21,17 +21,17 @@
 //! if the message says one was used), he recomputes the same shared secret.
 //!
 //! **Reusing the existing [`DoubleRatchet`] API, not extending it:** Bob's signed prekey doubles
-//! as the *initial ratchet public key* Alice ratchets against — `DoubleRatchet::init_initiator`
+//! as the *initial ratchet public key* Alice ratchets against; `DoubleRatchet::init_initiator`
 //! already takes an arbitrary `remote_ratchet_pub`, and `DoubleRatchet::init_responder` already
 //! takes an arbitrary `own_ratchet_keypair`, so X3DH's job is purely to produce the shared secret
-//! and hand Bob's signed-prekey keypair to those two existing constructors — no ratchet code
+//! and hand Bob's signed-prekey keypair to those two existing constructors; no ratchet code
 //! changes needed. This is the same trick Signal's own X3DH+Double-Ratchet integration uses.
 //!
 //! **Honest limits:** a signed prekey is reused across every asynchronous session initiated
-//! against it until the device rotates it (Signal's own model — DH secrecy isn't weakened by the
+//! against it until the device rotates it (Signal's own model; DH secrecy isn't weakened by the
 //! same scalar combining with different peers' fresh ephemeral keys). One-time prekeys are each
 //! meant to be consumed exactly once; [`PrekeyPool`] is the local bookkeeping that tracks which
-//! ones have been handed out/consumed and when to top the batch up — this module still has no
+//! ones have been handed out/consumed and when to top the batch up; this module still has no
 //! notion of "the mesh," though: how a bundle actually *reaches* an initiator (in-person alongside
 //! the fingerprint, or gossiped through the mesh as a signed envelope class) remains a
 //! routing-layer question, and [`PrekeyPool`]'s own doc comment states plainly what its local
@@ -61,18 +61,18 @@ impl SignedPrekey {
         Self { secret, public, signature }
     }
 
-    /// Independent `StaticSecret` instance holding the same scalar — used instead of relying on
+    /// Independent `StaticSecret` instance holding the same scalar; used instead of relying on
     /// `Clone` so this keypair can seed more than one [`crate::crypto::ratchet::DoubleRatchet`]
     /// (one per asynchronous initiator) without being consumed by the first.
     fn secret_copy(&self) -> StaticSecret {
         StaticSecret::from(self.secret.to_bytes())
     }
 
-    /// Export for persistence: `[secret:32][signature:64]`. `public` isn't stored — it's
+    /// Export for persistence: `[secret:32][signature:64]`. `public` isn't stored; it's
     /// deterministically re-derived from `secret` on [`from_bytes`](Self::from_bytes), the same
     /// "don't persist what's derivable" call this crate already makes elsewhere (e.g. MLS's
     /// `CredentialWithKey`). **The caller is entirely responsible for protecting these bytes at
-    /// rest** — same as every other raw-key-export in this crate.
+    /// rest**; same as every other raw-key-export in this crate.
     pub fn to_bytes(&self) -> [u8; 96] {
         let mut out = [0u8; 96];
         out[..32].copy_from_slice(&self.secret.to_bytes());
@@ -90,7 +90,7 @@ impl SignedPrekey {
 }
 
 /// A single-use X25519 keypair. Each one is meant to be handed out to at most one initiator and
-/// then retired — see the module doc's note on prekey-pool bookkeeping being out of scope here.
+/// then retired; see the module doc's note on prekey-pool bookkeeping being out of scope here.
 pub struct OneTimePrekey {
     secret: StaticSecret,
     pub public: XPublicKey,
@@ -103,7 +103,7 @@ impl OneTimePrekey {
         Self { secret, public }
     }
 
-    /// Export for persistence: just the 32-byte secret — `public` is re-derived on
+    /// Export for persistence: just the 32-byte secret; `public` is re-derived on
     /// [`from_bytes`](Self::from_bytes). Same at-rest-protection caveat as
     /// [`SignedPrekey::to_bytes`].
     pub fn to_bytes(&self) -> [u8; 32] {
@@ -125,7 +125,7 @@ pub fn generate_one_time_prekeys(n: usize) -> Vec<OneTimePrekey> {
 
 /// What a would-be sender needs to bootstrap a session with someone who isn't currently
 /// reachable. `one_time_prekey` is `None` if the publisher's pool was empty when this bundle was
-/// handed out — X3DH still works without one, just with one fewer DH term (weaker against a
+/// handed out; X3DH still works without one, just with one fewer DH term (weaker against a
 /// specific compromise scenario Signal's spec discusses, not a broken protocol).
 pub struct PrekeyBundle {
     pub identity: PublicIdentity,
@@ -145,7 +145,7 @@ impl PrekeyBundle {
         }
     }
 
-    /// Alice must verify the signed prekey's signature before trusting it — otherwise a
+    /// Alice must verify the signed prekey's signature before trusting it; otherwise a
     /// relay/eavesdropper who swapped in their own signed prekey could man-in-the-middle the
     /// bootstrap. This is *not* automatically checked by [`initiate`] so a caller who has already
     /// verified a bundle (e.g. cached from an earlier, verified fetch) doesn't pay the cost
@@ -155,7 +155,7 @@ impl PrekeyBundle {
         self.identity.verify(self.signed_prekey_public.as_bytes(), &self.signed_prekey_signature)
     }
 
-    /// Wire-serialize this bundle for transport — see `docs/ROUTING-PROTOCOL.md` §5.1 for the
+    /// Wire-serialize this bundle for transport; see `docs/ROUTING-PROTOCOL.md` §5.1 for the
     /// transport decision (a magic-byte-prefixed Broadcast envelope, same pattern `AppPost.kt`
     /// uses for Feed posts and Community Notes). Fixed layout: `[verifying_key:32][agreement_key:32]
     /// [signed_prekey_public:32][signed_prekey_signature:64][has_one_time_prekey:1]
@@ -176,7 +176,7 @@ impl PrekeyBundle {
         buf
     }
 
-    /// Parse untrusted wire bytes. **Does not verify the signature** — call
+    /// Parse untrusted wire bytes. **Does not verify the signature**; call
     /// [`verify_signed_prekey`](Self::verify_signed_prekey) (or just use [`initiate`], which
     /// always verifies) before trusting the result; this only rejects structurally malformed
     /// input, never panics on attacker-controlled bytes.
@@ -225,7 +225,7 @@ impl PrekeyBundle {
 
 /// Everything Alice needs after bootstrapping: the shared secret to seed her ratchet, the fresh
 /// ephemeral public key she must send Bob (he needs it to recompute the same shared secret), and
-/// which one-time prekey she consumed, if any (Bob needs to know so he retires the right one —
+/// which one-time prekey she consumed, if any (Bob needs to know so he retires the right one,
 /// and so he knows whether to include its secret when calling [`respond`]).
 pub struct InitiatorResult {
     pub shared_secret: [u8; 32],
@@ -235,7 +235,7 @@ pub struct InitiatorResult {
 
 /// Alice's side. Verifies `bundle`'s signed-prekey signature first (fails closed on a forged
 /// bundle) then computes the X3DH shared secret. Feed the result's `shared_secret` and
-/// `bundle.signed_prekey_public` into `DoubleRatchet::init_initiator` to get a working session —
+/// `bundle.signed_prekey_public` into `DoubleRatchet::init_initiator` to get a working session;
 /// see the module doc for why Bob's signed prekey doubles as the initial ratchet public key.
 pub fn initiate(sender_identity: &Identity, bundle: &PrekeyBundle) -> Result<InitiatorResult> {
     if !bundle.verify_signed_prekey() {
@@ -267,7 +267,7 @@ pub fn initiate(sender_identity: &Identity, bundle: &PrekeyBundle) -> Result<Ini
 }
 
 /// Bob's side, once Alice's first message (carrying her identity public key and ephemeral public
-/// key) arrives. `one_time_prekey_secret` must be `Some` iff Alice's message says she used one —
+/// key) arrives. `one_time_prekey_secret` must be `Some` iff Alice's message says she used one:
 /// pass the matching retired [`OneTimePrekey`]'s secret. Returns the same shared secret
 /// [`initiate`] computed; combine it with [`responder_ratchet_seed`] and feed both into
 /// `DoubleRatchet::init_responder`.
@@ -295,17 +295,17 @@ pub fn respond(
 /// which have already been consumed (so the same one is never reused), and whether the pool
 /// needs topping up. This module's own doc comment has said since it landed that this bookkeeping
 /// "belongs to whatever manages the local `OneTimePrekey` pool (a follow-up, not implemented
-/// here)" — this is that follow-up.
+/// here)"; this is that follow-up.
 ///
 /// **What this does and doesn't solve:** a one-time prekey must never be used to respond to more
-/// than one initiator — reusing one defeats the property it exists for. This pool enforces that
+/// than one initiator; reusing one defeats the property it exists for. This pool enforces that
 /// *locally*: [`consume`](Self::consume) removes an OTPK from the available set the moment Bob
 /// processes an initiator's first message referencing it, so a second attempt to consume the same
 /// public key fails. It does **not** solve the distributed race where the *same currently-
 /// published* bundle is gossiped to two different initiators before Bob's next publish/rotation
-/// reaches them both — in a store-and-forward mesh (as opposed to a single broker), that's an
+/// reaches them both; in a store-and-forward mesh (as opposed to a single broker), that's an
 /// inherent property of publishing one bundle to many potential peers, not something local
-/// bookkeeping alone can prevent. Bundle *transport* (how a bundle reaches an initiator at all —
+/// bookkeeping alone can prevent. Bundle *transport* (how a bundle reaches an initiator at all,
 /// in-person alongside the fingerprint, or gossiped through the mesh) is still undecided, per this
 /// module's own "how a bundle reaches Alice" note; flagged here rather than silently assumed away.
 pub struct PrekeyPool {
@@ -332,14 +332,14 @@ impl PrekeyPool {
     }
 
     /// The one-time prekey [`current_bundle`](Self::current_bundle) would reference right now,
-    /// without building a whole bundle — lets a caller composing a *different* bundle shape
+    /// without building a whole bundle; lets a caller composing a *different* bundle shape
     /// around the same pool (e.g. [`crate::crypto::pqxdh::HybridPrekeyPool`]) reuse this pool's
     /// bookkeeping instead of duplicating "peek the next available one-time prekey" logic.
     pub fn current_one_time_prekey(&self) -> Option<&OneTimePrekey> {
         self.available.first()
     }
 
-    /// True once the pool has dropped to or below `threshold` — the native/app layer's signal to
+    /// True once the pool has dropped to or below `threshold`; the native/app layer's signal to
     /// call [`top_up`](Self::top_up). Not enforced automatically: when and how often to check is
     /// a native-layer/UX policy, same as prekey rotation cadence (see [`SignedPrekey`]'s doc).
     pub fn needs_top_up(&self, threshold: usize) -> bool {
@@ -351,9 +351,9 @@ impl PrekeyPool {
         self.available.extend(generate_one_time_prekeys(n));
     }
 
-    /// The bundle to publish/hand out right now — references the next available one-time prekey,
+    /// The bundle to publish/hand out right now; references the next available one-time prekey,
     /// or none if the pool is empty (X3DH still works with three DH terms instead of four, see
-    /// the module doc). **Handing a bundle out is not the same as it being used yet** — the
+    /// the module doc). **Handing a bundle out is not the same as it being used yet**; the
     /// referenced one-time prekey stays in `available` (and could in principle be referenced by
     /// more than one handed-out bundle before rotation) until [`consume`](Self::consume) actually
     /// retires it.
@@ -361,8 +361,8 @@ impl PrekeyPool {
         PrekeyBundle::new(identity, &self.signed_prekey, self.available.first())
     }
 
-    /// Retire the one-time prekey with this public key — call once, when processing an
-    /// initiator's first message that references it — and return its secret for [`respond`].
+    /// Retire the one-time prekey with this public key; call once, when processing an
+    /// initiator's first message that references it; and return its secret for [`respond`].
     /// `None` if no available one-time prekey has this public key: already consumed, never
     /// existed, or the bundle handed out to this initiator had none to begin with.
     pub fn consume(&mut self, public: &XPublicKey) -> Option<OneTimePrekey> {
@@ -378,7 +378,7 @@ impl PrekeyPool {
 
     /// Export the pool's secrets for persistence: `[signed_prekey:96][count:u32][one_time_prekey
     /// secrets: count * 32]`. **The caller is entirely responsible for protecting these bytes at
-    /// rest** — every secret needed to answer a hybrid bootstrap against this device's currently-
+    /// rest**; every secret needed to answer a hybrid bootstrap against this device's currently-
     /// published bundle is in here.
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut buf = Vec::with_capacity(96 + 4 + self.available.len() * 32);
@@ -406,7 +406,7 @@ impl PrekeyPool {
     }
 }
 
-/// Bob's ratchet-seeding keypair for [`crate::crypto::ratchet::DoubleRatchet::init_responder`] —
+/// Bob's ratchet-seeding keypair for [`crate::crypto::ratchet::DoubleRatchet::init_responder`]:
 /// an independent copy of his signed prekey's scalar (see [`SignedPrekey::secret_copy`] for why
 /// a copy rather than a move: the same signed prekey seeds one ratchet per asynchronous
 /// initiator until it's rotated).

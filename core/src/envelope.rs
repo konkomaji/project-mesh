@@ -1,6 +1,6 @@
 //! Sealed envelope wire format. See `docs/ROUTING-PROTOCOL.md`.
 //!
-//! An envelope's ID is never trusted from the wire — every node derives it itself as
+//! An envelope's ID is never trusted from the wire; every node derives it itself as
 //! `BLAKE3(header || sealed_payload)`, so dedup cannot be spoofed by a malicious sender
 //! supplying a colliding or bogus ID.
 
@@ -19,7 +19,7 @@ impl EnvelopeId {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Addressing {
-    /// "Everyone nearby" — e.g. Feed posts, Community Notes, plain chat.
+    /// "Everyone nearby"; e.g. Feed posts, Community Notes, plain chat.
     Broadcast,
     /// Passphrase-derived shared channel key; no owner, no server.
     Channel([u8; 32]),
@@ -79,7 +79,7 @@ impl Priority {
 }
 
 /// A sealed envelope as it travels the mesh. `sealed` is opaque ciphertext produced by the
-/// crypto layer (AEAD / Double Ratchet / channel key) — the routing engine never inspects it.
+/// crypto layer (AEAD / Double Ratchet / channel key); the routing engine never inspects it.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Envelope {
     pub id: EnvelopeId,
@@ -112,7 +112,7 @@ impl Envelope {
 
     /// The envelope ID deliberately excludes `ttl_hops`: it is decremented at every relay hop
     /// (`crate::engine::decrement_ttl`), so if it were part of the identity hash, the *same*
-    /// logical message would get a *different* ID at each hop — silently defeating dedup for
+    /// logical message would get a *different* ID at each hop; silently defeating dedup for
     /// anything beyond a single hop. `expires_at`, by contrast, is fixed at creation and never
     /// mutated in transit, so it safely stays part of identity.
     fn compute_id(addressing: Addressing, priority: Priority, expires_at: u64, sealed: &[u8]) -> EnvelopeId {
@@ -216,7 +216,7 @@ impl Envelope {
         }
         let sealed = cursor.to_vec();
 
-        // Recomputed the same hop-stable way as `new` (see `compute_id`) — deliberately not a
+        // Recomputed the same hop-stable way as `new` (see `compute_id`); deliberately not a
         // hash of the raw wire `bytes`, since those include `ttl_hops`, which changes per hop.
         let id = Self::compute_id(addressing, priority, expires_at, &sealed);
 

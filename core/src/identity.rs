@@ -89,6 +89,15 @@ impl PublicIdentity {
         self.verifying.verify(message, sig).is_ok()
     }
 
+    /// Just the Ed25519 verifying key half, as raw bytes: an app-layer content signature (Feed
+    /// posts, Community Notes, ratings; `betar-app`'s `AppPost.kt`) only ever needs this to
+    /// verify, not the unrelated X25519 agreement key [`to_bytes`] also carries, so a sender
+    /// attaching a full 64-byte `PublicIdentity` to every signed post would be wasting half the
+    /// bytes on a key the verifier never uses.
+    pub fn verifying_key_bytes(&self) -> [u8; 32] {
+        *self.verifying.as_bytes()
+    }
+
     /// Export for wire transport (e.g. carried in an async-bootstrap first message alongside a
     /// prekey initiator's ephemeral public key — `crate::crypto::prekey`/`pqxdh`'s "out-of-band
     /// framing this module doesn't specify" note; a native-layer/FFI concern, not this crate's).
@@ -120,6 +129,20 @@ impl PublicIdentity {
         buf[32..].copy_from_slice(self.agreement.as_bytes());
         Fingerprint(blake3::hash(&buf).into())
     }
+}
+
+/// Verify an Ed25519 signature against only the verifying key's raw bytes, not a full
+/// [`PublicIdentity`] (which also needs an unrelated agreement key the caller may not have, e.g.
+/// a peer encountered only through an unsigned-until-now Broadcast payload that carries a
+/// verifying key and nothing else). Fails closed (returns `false`, never panics) on a malformed
+/// key or signature, same behavior [`PublicIdentity::verify`] already guarantees for a tampered
+/// message.
+pub fn verify_standalone(verifying_key: &[u8], message: &[u8], signature: &[u8]) -> bool {
+    let Ok(key_bytes) = <[u8; 32]>::try_from(verifying_key) else { return false };
+    let Ok(sig_bytes) = <[u8; 64]>::try_from(signature) else { return false };
+    let Ok(verifying) = VerifyingKey::from_bytes(&key_bytes) else { return false };
+    let sig = Signature::from_bytes(&sig_bytes);
+    verifying.verify(message, &sig).is_ok()
 }
 
 impl Fingerprint {
@@ -220,6 +243,27 @@ mod tests {
         bytes[31] = 0xFF;
         bytes[32..].copy_from_slice(XPublicKey::from([0u8; 32]).as_bytes());
         assert!(PublicIdentity::from_bytes(&bytes).is_err());
+    }
+
+    #[test]
+    fn verifying_key_bytes_matches_the_bytes_verify_standalone_accepts() {
+        let id = Identity::generate();
+        let msg = b"content-signing bytes";
+        let sig = id.sign(msg);
+        let key_bytes = id.public().verifying_key_bytes();
+        assert!(verify_standalone(&key_bytes, msg, &sig.to_bytes()));
+        assert!(!verify_standalone(&key_bytes, b"tampered", &sig.to_bytes()));
+    }
+
+    #[test]
+    fn verify_standalone_rejects_malformed_key_and_signature_lengths_without_panicking() {
+        let id = Identity::generate();
+        let msg = b"content-signing bytes";
+        let sig = id.sign(msg);
+        let key_bytes = id.public().verifying_key_bytes();
+        assert!(!verify_standalone(&key_bytes[..31], msg, &sig.to_bytes()));
+        assert!(!verify_standalone(&key_bytes, msg, &sig.to_bytes()[..63]));
+        assert!(!verify_standalone(&[0u8; 32], msg, &sig.to_bytes()));
     }
 
     #[test]

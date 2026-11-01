@@ -1,25 +1,25 @@
-//! Deterministic delay-tolerant-network simulation harness — drives real [`RelayEngine`]
+//! Deterministic delay-tolerant-network simulation harness; drives real [`RelayEngine`]
 //! instances (the same `on_peer_connected`/`on_frame`/`compose_local`/`on_peer_lost` API a real
 //! BLE/Wi-Fi Direct driver calls, backed by real [`DurableStore`] files, not a mock transport or
 //! a reimplemented protocol) through a caller-scripted sequence of pairwise contact windows,
 //! closing `docs/ARCHITECTURE.md` §7's "DTN simulation harness" gap.
 //!
-//! **What this simulates and doesn't:** contact *timing* — which pair of nodes is in radio range
-//! at which simulated tick — is entirely caller-scripted input (a list of `(tick, node_a,
+//! **What this simulates and doesn't:** contact *timing*; which pair of nodes is in radio range
+//! at which simulated tick; is entirely caller-scripted input (a list of `(tick, node_a,
 //! node_b)` events). This harness has no mobility model, physical layer, or radio propagation of
 //! its own; that's a separate, much larger effort this crate has never attempted (see
 //! `docs/ROADMAP.md`'s LoRa/hardware phases). What it *does* exercise for real: the actual
 //! gossip-on-contact protocol (Bloom-filter summary exchange, push-on-missing, TTL decrement,
 //! rate limiting, the client puzzle) and real on-disk persistence, run node-for-node exactly as
-//! a physical transport driver would drive them — store-carry-forward across disconnected
+//! a physical transport driver would drive them; store-carry-forward across disconnected
 //! contact windows is the property under test, not simultaneous full-mesh flooding.
 //!
 //! **Contact model:** each [`Simulation::contact`] call is a full connect → gossip-to-convergence
 //! → disconnect window between exactly two nodes (mirrors how BLE's own dual-role connections are
-//! pairwise even in a crowd — a 3-way "meeting" is just three pairwise contacts at the same
+//! pairwise even in a crowd; a 3-way "meeting" is just three pairwise contacts at the same
 //! simulated tick, expressible as three separate calls). Convergence is driven by draining an
 //! outbound-message queue until empty, with a bounded iteration count as a bug guard (the gossip
-//! protocol is expected to converge in a handful of steps for any one pairwise contact — hitting
+//! protocol is expected to converge in a handful of steps for any one pairwise contact; hitting
 //! the bound signals a real protocol regression, not legitimate unbounded state, so it panics
 //! rather than silently truncating).
 
@@ -30,7 +30,7 @@ use crate::durable::DurableStore;
 use crate::envelope::{Envelope, EnvelopeId};
 use crate::relay::RelayEngine;
 
-/// Safety bound on one contact's gossip-convergence loop — see the module doc's "contact model"
+/// Safety bound on one contact's gossip-convergence loop; see the module doc's "contact model"
 /// note. Sized generously above what any legitimate pairwise exchange needs.
 const MAX_CONTACT_ITERATIONS: usize = 1_000;
 
@@ -40,7 +40,7 @@ pub struct SimNode {
 }
 
 /// N simulated nodes, each backed by a real temporary [`DurableStore`] file (cleaned up on
-/// [`Drop`]). Node identity doubles as the peer handle every node uses for every other node —
+/// [`Drop`]). Node identity doubles as the peer handle every node uses for every other node:
 /// simpler than per-node-local handle numbering (which real transports need, see
 /// `docs/PROGRESS.md`'s `BlePeerRegistry`/`WifiPeerRegistry` handle-remapping note) and harmless
 /// here since this harness has no actual radio addressing to model.
@@ -52,7 +52,7 @@ pub struct Simulation {
 
 impl Simulation {
     /// `label` disambiguates this simulation's temp files from any other test's (or a concurrent
-    /// test's) — same pattern `relay.rs`'s own tests already use for `temp_db_path`.
+    /// test's); same pattern `relay.rs`'s own tests already use for `temp_db_path`.
     pub fn new(node_count: usize, label: &str) -> Self {
         assert!(node_count > 0, "a simulation needs at least one node");
         let mut nodes = Vec::with_capacity(node_count);
@@ -90,7 +90,7 @@ impl Simulation {
         &self.nodes[idx]
     }
 
-    /// Originate an envelope at `node_idx` as if the local user composed it (`compose_local`) —
+    /// Originate an envelope at `node_idx` as if the local user composed it (`compose_local`):
     /// floods to whatever's currently connected (nothing, typically, since contacts are modeled
     /// as discrete windows) and stores it locally either way, exactly like a real node.
     pub fn compose_at(&mut self, node_idx: usize, envelope: Envelope, now: u64) {
@@ -145,7 +145,7 @@ impl Simulation {
     /// Convenience over repeated [`contact`](Self::contact) calls for a caller-scripted contact
     /// schedule: `(tick, node_a_idx, node_b_idx)` triples, processed in order. `tick` is passed
     /// through as each contact's `now` (this crate's TTL/expiry/rate-limit logic is otherwise
-    /// wall-clock-free, matching the rest of this crate's deterministic design) — the caller
+    /// wall-clock-free, matching the rest of this crate's deterministic design); the caller
     /// decides what a "tick" means (seconds, contact-count, whatever fits the scenario).
     pub fn run_schedule(&mut self, events: &[(u64, usize, usize)]) {
         for &(tick, a_idx, b_idx) in events {
@@ -153,7 +153,7 @@ impl Simulation {
         }
     }
 
-    /// Fraction of nodes *other than* `origin_idx` that currently hold `id` — the headline DTN
+    /// Fraction of nodes *other than* `origin_idx` that currently hold `id`; the headline DTN
     /// metric this harness exists to measure. `1.0` once every other node has it; `0.0` if none
     /// do yet (or the simulation has only one node, trivially).
     pub fn delivery_ratio(&self, id: &EnvelopeId, origin_idx: usize) -> f64 {
