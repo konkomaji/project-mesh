@@ -2491,3 +2491,78 @@ timing/batching (unchanged, explicitly out of scope per `onion.rs`'s own doc). `
 lack of randomization and `OnionRouter`'s caller-maintained address book are both real,
 documented gaps, not silently glossed over -- see `onion.rs`/`onion_relay.rs`'s own doc comments
 and the matching `IMPLEMENTATION-STATUS.md` row for the exact wording.
+
+## 2026-11-02 -- MLS member removal and self-update landed on a separate branch the same day,
+## merged with the onion-routing pass above; logging the MLS side here and recording the merge
+
+**This entry covers two things the previous one didn't:** the MLS member-removal/self-update
+work, built on a separate branch the same day as the onion-routing gaps above and not logged to
+this file when it landed (its own commit, `764fb1c`, updated `IMPLEMENTATION-STATUS.md` but not
+`PROGRESS.md` -- a repeat of this file's own "log in the same commit" rule being missed again,
+same pattern the 2026-11-01 entry already flagged once this session); and the result of merging
+that branch with the onion-routing one above, plus what an adversarial review of the merged
+result found.
+
+**MLS member removal** (`MlsGroupHandle::remove_member`, `core/src/groups.rs`): real
+`openmls::group::MlsGroup::remove_members`, method name and signature verified against the
+vendored `openmls` 0.8.1 source (`mls_group/membership.rs`) before writing any integration code,
+not guessed from memory -- same discipline this project already used for PQXDH/ML-KEM. Looks the
+target up by the identity-fingerprint bytes already embedded in their MLS credential, builds a
+Remove proposal/Commit, and merges it into the remover's own state immediately, mirroring how
+`add_member` already handles its own Commit. Other members apply the same Commit through the
+existing `process_commit`, unchanged. **The removed member's handle is deliberately never fed
+that Commit** -- a real deployment has no reason to route a removal Commit to the person being
+removed -- so it's simply stuck at the pre-removal epoch and can't decrypt anything sealed after.
+Proven with a real 3-member test, not asserted: Alice removes Bob, Carol processes the Commit and
+keeps exchanging messages with Alice, and Bob's never-updated handle fails to open a
+post-removal message.
+
+**MLS self-update** (`MlsGroupHandle::self_update`): real `MlsGroup::self_update` with
+`LeafNodeParameters::default()`, same vendored-source verification discipline. `openmls`'s own
+`LeafNode::update` always regenerates the leaf's HPKE encryption keypair regardless of
+parameters (read this pass, not assumed) -- a test asserts `encryption_key()` actually changes,
+not just the epoch counter, and that messages still round-trip after the other member processes
+the Commit. I'm treating "the leaf key actually rotated, per the real `openmls` update path" as
+sufficient forward-secrecy evidence for this pass; I did not attempt a deeper cryptographic proof
+that old epoch secrets are unrecoverable.
+
+Both exported over UniFFI as `FfiMlsGroupHandle::removeMember`/`selfUpdate`. 6 new tests (3 in
+`groups.rs`, 3 in `ffi_groups.rs`).
+
+**Looked at and deliberately left undone, same pass, stated plainly:** external commits
+(`openmls::group::commit_builder::ExternalCommitBuilder`/`MlsGroup::join_by_external_commit`) --
+read the vendored source for it too; it needs `GroupInfo`/`VerifiableGroupInfo` distribution this
+module has no analog of yet (`add_member`/`create_group`/`self_update` all currently discard the
+`GroupInfo` they get back), plus its own builder/error-type surface -- a meaningfully bigger lift
+than remove/self-update, not something to rush to look complete. The small-group per-member-copy
+fallback (`CRYPTOGRAPHY.md` §6) stays unwired, a separate transport/encryption design question,
+out of scope for this pass too. **Not wired into the Kotlin `GroupMessaging` UI at all** -- the
+FFI methods exist and are tested at the Rust/FFI layer only; a later pass needs to call them from
+`GroupMessaging.kt` and give a removed member's own in-app state a "you were removed" UX, since
+the real MLS Commit is deliberately never delivered to the removed member in this design, so the
+app layer, not core, has to notice (e.g. their own `addMember`/`send` calls on that group start
+failing) and tell them. Snapshot cadence/atomicity for `snapshot_to_disk` remains unbenchmarked
+at scale, unchanged from before this pass.
+
+**Merge and adversarial review, same session:** this MLS branch and the onion-routing branch
+above were merged into `main` (fast-forward where possible, ordinary merge otherwise -- no
+history rewritten). `cargo test --release` from `core/` after merging both: **220 passed, 0
+failed, 0 ignored**, plus 0/0 for the `uniffi-bindgen` unittest binary and 0/0 doc-tests. That
+confirms the pre-existing suite plus both branches' new tests (`onion_relay::tests::*`,
+`ffi_onion::tests::*`, `groups::tests::remove_member_*`/`self_update_*`,
+`ffi_groups::tests::remove_member_*`/`self_update_*`) all pass together, not just on their own
+branches. An adversarial review of the merged result found one real but low-severity loose end:
+the onion-routing row's commit-time text says "214/214 core tests pass," which was accurate for
+that branch alone at the time it was written, but the actual merged-`main` count today is 220 --
+not an overclaim (the real number is higher, not lower), just a stale snapshot from the exact
+moment that pass was written, flagged and left as a point-in-time historical note rather than
+silently rewritten, with a short addendum added to both affected `IMPLEMENTATION-STATUS.md` rows
+stating the real, current, merged count. No other issue was found in that review.
+
+**Honest summary for both features as they stand now:** onion routing's route selection and
+intermediate-hop forwarding, and MLS's member removal and self-update, all compile and pass their
+own real Rust/FFI tests (220/220 overall, confirmed above) but **neither is reachable from
+Android/Kotlin yet** -- both are explicitly scoped to `core/` only this pass, and wiring them into
+`betar-app` (`OnionRelay.kt` for onion, `GroupMessaging.kt` for MLS removal/self-update's
+"you were removed" UX) is real, not-yet-started work for a later pass, not implied or rounded up
+to done here.
