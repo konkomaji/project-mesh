@@ -2292,3 +2292,132 @@ pass since it wasn't in visible body copy.
 mockup, not Kotlin/Compose code. The Rust `core/` envelope enum fix noted earlier in this file
 is still the first real code change needed, and the `betar` Android app repo is not cloned
 into this session at all yet.
+
+## 2026-11-01 -- Android pivot actually built in `betar-app`: Feed, Nostr relay bridge,
+## Community Notes, image posts, location sharing (logged retroactively 2026-11-02, missed in
+## the original session)
+
+**The mockup from the two entries above became real Kotlin code this session**, in
+`betar-app/` (a working clone of the `betar` repo, kept at `G:\mesh\betar-app` and gitignored
+from this repo, since the Remote Control session doing this work had Read/Edit blocked outside
+`G:\mesh` and `/add-dir` wasn't available). I'm writing this entry a day late: the work landed
+in commits `978ca01`/`892ad16`/`a5398d6`, but I never added the matching `PROGRESS.md` entry my
+own `IMPLEMENTATION-STATUS.md` rule requires in the same commit. Caught during a status
+recap the next session.
+
+**Feed, geohash-scoped rooms** (`FeedTab.kt`, `FeedMessenger.kt`, `AppPost.kt`,
+`LocationHelper.kt`): room selection by block/city/region/country, 280-character posts, a real
+geohash computed from device location (`android.location.LocationManager`, a hand-rolled
+Niemeyer encoder, no Play Services), carried as `Addressing::Broadcast` + `MAGIC_POST` wire
+framing, same pattern every other messenger in this codebase already uses.
+
+**Nostr relay bridge** (`nostr/NostrIdentity.kt`, `NostrEvent.kt`, `NostrRelayClient.kt`,
+`RelayBridge.kt`): hand-rolled against the real fetched NIP-01 spec text rather than pulling in
+a `rust-nostr`/`nostr-sdk` crate, since the bridge logic lives in the Kotlin app layer, not
+`core/`. Separate secp256k1/BIP-340 keypair via ACINQ's `secp256k1-kmp` (real libsecp256k1, not
+hand-rolled EC math), OkHttp WebSocket client, default relays damus.io/nos.lol/nostr.band.
+
+**Community Notes fact-check layer** (`NotesMessenger.kt`, `RatingsMessenger.kt`): a note needs
+2 source links plus a 150-character explanation (`MAGIC_NOTE`); helpful/not-helpful ratings
+(`MAGIC_RATING`) feed a deterministic `communityScore()` any client can recompute. Unsigned at
+this point in the session -- stated plainly in `RatingsMessenger.kt`'s own doc, fixed later the
+same day, see the next entry.
+
+**Image posts** (`AppPost.kt`, `FeedTab.kt`): AndroidX Photo Picker (no Play Services, no new
+camera permission) feeds a downsampled/re-encoded JPEG thumbnail (target <=20 KB, 320px max
+dimension) into the same `AppPost.kt` wire framing a post's text already uses.
+
+**One-shot location share in chat** (`DirectMessaging.kt`, `LocationHelper.kt`,
+`DirectConversationScreen.kt`): a device location read via `LocationHelper.getOneShotLocation()`,
+sent through `DirectMessenger.sendLocation()` as a content-type byte *inside* the
+already-encrypted Noise/Ratchet plaintext, deliberately not a new outer `msg_type` -- that field
+is unencrypted envelope metadata, and a dedicated location type would leak "a location was
+shared" to every relay even with the coordinates themselves encrypted. One-shot only, no
+repeating-update path exists anywhere in `LocationHelper`.
+
+**CHANGELOG.md moved out of this repo, into `betar`**, where the app's actual releases live, a
+mono-repo leftover from before the split. A real `0.2.0-prebeta` entry was written there for
+this session's pivot. Three stale Rust doc comments still saying "civic"/"disaster bulletin"
+from before the rename were reworded in passing.
+
+**Docs synced to match** (`IMPLEMENTATION-STATUS.md`, `WHITEPAPER.md`, `docs/ROADMAP.md`,
+`docs/FEATURES.md`): these had still said Feed, the Nostr bridge, Community Notes, image posts,
+and location sharing were not started. `FEATURES.md` specifically had claimed Community Notes
+are signed events; the real build at this point was unsigned, same gap plain Broadcast chat
+already had, corrected to match.
+
+**Also folded into this entry, same day, earlier commit (`892ad16`):** clarified that the
+Noto Sans Bengali line in `DESIGN-BRIEF.md` isn't a current packaging requirement -- the app
+ships English-only for now (Bengali paused, not dropped, see the earlier entry on that pause).
+Noto Sans was picked as the base font because it also covers Bengali, so nothing needs to
+change if Bengali ships later, but the brief shouldn't phrase bundling Bengali glyphs as a
+present-tense need when it isn't one.
+
+**Not done, stated plainly then and still true:** zero on-device verification of any of the
+five features above -- written and synced to docs this session, not built or run on an
+emulator or device (no Android SDK available in that session).
+
+## 2026-11-01 -- Content signing, the Sphinx-style onion-routing fallback, Blossom full-res
+## images, relay-to-mesh re-gossip (logged retroactively 2026-11-02, missed in the original
+## session)
+
+**Same day as the entry above, a later pass (commits `06a7c6e`/`ec27fa4`), same missed-log gap:
+no `PROGRESS.md` entry was added when this landed either.** 200/200 Rust tests pass by the end
+of this pass (191 before this session's em-dash cleanup sweep plus these two new features).
+
+**Content signing added** (`FfiIdentity.sign`/`verifyingKeyBytes`/`agreementKeyBytes` plus a
+free `verifyContentSignature` function, all new over FFI): closes the gap every
+Broadcast-based messenger in `betar-app` had -- Feed, Community Notes, and ratings -- no way to
+attribute or verify who actually sent what. Wired into `AppPost.kt`'s
+`signAppPostPayload`/verification path; `communityScore()` now dedupes to one rating per
+verified signer per note instead of counting every raw envelope. **What this does and doesn't
+fix, stated plainly:** stops one device submitting unlimited distinct-looking ratings under no
+identity at all; does not stop a device wiping/reinstalling for a fresh identity and rating
+again.
+
+**Sphinx-style onion routing built** (`core/src/crypto/onion.rs`, new module): the optional
+Direct-message fallback from `CRYPTOGRAPHY.md` §7.3, Phase 2 per the project's own scope
+decision (see the 2026-07-24 scope memory/entry), implemented ahead of schedule on explicit
+request. Each hop decrypts one layer with its existing X25519 agreement key and learns only the
+next hop and an opaque blob to forward. **"Sphinx-style," not the original Sphinx construction,
+stated plainly in the module's own doc comment:** uses one independent ephemeral key per hop
+rather than the single-blinded-ephemeral-group-element trick real Sphinx uses, so packet size
+shrinks by one layer's framing at every hop instead of staying constant across hop positions --
+a real, currently-unmitigated gap against an on-path adversary comparing packet sizes, not a
+hypothetical one, and measured/asserted directly in the module's own test. 7 new Rust tests
+(delivery, the size-shrink property, rejecting a relay not on the route, tampered ciphertext,
+payload-size bounds, non-determinism across calls). Exported over FFI as
+`onionBuildPacket`/`onionPeelLayer`/`onionHopCount`; `OnionRelay.kt` makes it usable from
+Kotlin. **Not done:** no route selection (explicitly out of scope per the module's own doc), no
+peer-discovery/relay-capability-advertisement mechanism to build a route from, no forwarding
+wiring into `MeshCoordinator`/`FfiMeshNode` for an intermediate hop to actually relay a packet
+onward, not wired into the default Direct-message send path (fallback-only by design), no
+on-device verification or even a compile check this pass (no Android SDK in this environment
+this session).
+
+**Blossom full-resolution image delivery added** (`nostr/BlossomClient.kt`, BUD-01/02/11): a
+post with a thumbnail also uploads the real image to a Blossom blob server and tags the Nostr
+event; an incoming tagged event downloads and SHA-256-verifies the blob. **Not done, stated
+plainly:** no Blossom server is asserted to be live right now, written without a live network
+check; no on-device verification.
+
+**Relay-to-mesh re-gossip added** (`nostr/RelayBridge.kt`): content pulled from a Nostr relay is
+now also composed as a signed mesh Broadcast envelope, so an offline peer met over BLE/Wi-Fi
+Direct still receives it. **Real feedback-loop bug found and fixed before this shipped:** the
+rebroadcast would otherwise get picked up by this same device's own next poll and re-bridged
+back to Nostr as a new event, repeating forever. Fixed by marking the rebroadcast's own envelope
+ID as already-bridged. **Known, stated limitation:** `AppPost.kt`'s wire format carries no
+origin field, so a re-gossiped item shows as a second, mesh-origin entry alongside its original
+relay-origin one, not deduplicated.
+
+**Docs synced again** (`IMPLEMENTATION-STATUS.md`, `FEATURES.md`, `docs/ROADMAP.md`): these
+still said Feed posts, Community Notes, and ratings were unsigned, and onion routing was Phase
+2/not started. Both are now built, corrected to match. `CRYPTOGRAPHY.md`'s own onion-routing
+section had overclaimed fixed-size packets across every hop position, a real Sphinx property
+this implementation does not deliver; corrected to state the real, measured limitation instead.
+
+**Standing fix, going forward:** both entries above should have been written in the same
+commit as the code, per this file's own and `IMPLEMENTATION-STATUS.md`'s rule. Catching this
+gap during a routine status recap rather than finding it stale months later is the honest
+outcome, but the rule itself -- log in the same commit -- is the one to actually follow next
+time, not re-break.
