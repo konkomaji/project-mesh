@@ -19,8 +19,13 @@
 //! [`FfiMlsGroupHandle::load_group_from_disk`], a restored group can now actually resume signing
 //! as its pre-restart member, closing the gap this doc comment used to flag.
 //!
-//! **Not exported this pass:** member removal, self-update, and external commits — `groups.rs`
-//! doesn't implement them yet either.
+//! **Now exported (later pass):** [`FfiMlsGroupHandle::remove_member`] /
+//! [`FfiMlsGroupHandle::self_update`], mirroring `groups.rs`'s `MlsGroupHandle::remove_member`/
+//! `self_update` exactly the same mechanical bytes-in/bytes-out way every other method here
+//! already does.
+//!
+//! **Not exported this pass:** external commits — `groups.rs` doesn't implement that path yet
+//! either (see its module doc).
 
 use std::path::Path;
 use std::sync::{Arc, Mutex};
@@ -36,6 +41,20 @@ use crate::groups::{MlsGroupHandle, MlsMember};
 pub struct FfiAddMemberOutput {
     pub commit_bytes: Vec<u8>,
     pub welcome_bytes: Vec<u8>,
+}
+
+#[derive(uniffi::Record)]
+pub struct FfiRemoveMemberOutput {
+    pub commit_bytes: Vec<u8>,
+    /// Almost always empty — see `groups::MlsGroupHandle::remove_member`'s doc for when it
+    /// isn't. Empty (rather than `Option`) because UniFFI records don't need an extra
+    /// `Option<Vec<u8>>` here; callers can check `is_empty()`.
+    pub welcome_bytes: Vec<u8>,
+}
+
+#[derive(uniffi::Record)]
+pub struct FfiSelfUpdateOutput {
+    pub commit_bytes: Vec<u8>,
 }
 
 /// A member not yet tied to any specific group — see the module doc's "consuming-constructor"
@@ -232,6 +251,34 @@ impl FfiMlsGroupHandle {
         Ok(guard.open_from_envelope(&envelope)?)
     }
 
+    /// Remove a member, identified by their app identity's fingerprint
+    /// (`FfiIdentity::fingerprintHex`, same hex-string convention as
+    /// [`load_group_from_disk`](FfiMlsMember::load_group_from_disk)'s `group_id_hex`), and
+    /// commit immediately. Returns the Commit (wire bytes) to send to the *other* remaining
+    /// members — **not** the removed member — via [`process_commit`](Self::process_commit),
+    /// mirroring the existing add-member Commit distribution pattern.
+    pub fn remove_member(&self, target_identity_fingerprint_hex: String) -> Result<FfiRemoveMemberOutput, FfiError> {
+        let target_identity_fingerprint = hex_decode(&target_identity_fingerprint_hex)
+            .ok_or_else(|| FfiError::Malformed("invalid target identity fingerprint hex".into()))?;
+        let mut guard = self.inner.lock().expect("lock poisoned");
+        let output = guard.remove_member(&target_identity_fingerprint)?;
+        Ok(FfiRemoveMemberOutput {
+            commit_bytes: output.commit_bytes,
+            welcome_bytes: output.welcome_bytes.unwrap_or_default(),
+        })
+    }
+
+    /// Rotate this member's own leaf (fresh HPKE encryption keypair, forward secrecy) and commit
+    /// immediately. Returns the Commit (wire bytes) to send to every other member via
+    /// [`process_commit`](Self::process_commit).
+    pub fn self_update(&self) -> Result<FfiSelfUpdateOutput, FfiError> {
+        let mut guard = self.inner.lock().expect("lock poisoned");
+        let output = guard.self_update()?;
+        Ok(FfiSelfUpdateOutput {
+            commit_bytes: output.commit_bytes,
+        })
+    }
+
     /// Snapshot this group's entire persisted state to an AEAD-sealed file. See `groups.rs`'s
     /// module doc for what this does and doesn't cover (signer/credential are explicitly not
     /// included — see this module's own doc comment).
@@ -377,5 +424,59 @@ mod tests {
     #[test]
     fn from_identity_and_signer_rejects_garbage_signer_bytes() {
         assert!(FfiMlsMember::from_identity_and_signer(fresh_identity(), b"not a real signer".to_vec()).is_err());
+    }
+
+    #[test]
+    fn remove_member_round_trip_via_ffi() {
+        let alice = FfiMlsMember::new(fresh_identity()).unwrap();
+        let alice_group = alice.create_group().unwrap();
+
+        let bob_identity = fresh_identity();
+        let bob_fingerprint_hex = bob_identity.fingerprint_hex();
+        let bob = FfiMlsMember::new(bob_identity).unwrap();
+        let bob_key_package = bob.key_package_bytes().unwrap();
+        let bob_output = alice_group.add_member(bob_key_package).unwrap();
+        let bob_group = bob.join_from_welcome(bob_output.welcome_bytes).unwrap();
+
+        let carol = FfiMlsMember::new(fresh_identity()).unwrap();
+        let carol_key_package = carol.key_package_bytes().unwrap();
+        let carol_output = alice_group.add_member(carol_key_package).unwrap();
+        bob_group.process_commit(carol_output.commit_bytes).unwrap();
+        let carol_group = carol.join_from_welcome(carol_output.welcome_bytes).unwrap();
+
+        let remove_output = alice_group.remove_member(bob_fingerprint_hex).unwrap();
+        assert!(remove_output.welcome_bytes.is_empty());
+        carol_group.process_commit(remove_output.commit_bytes).unwrap();
+
+        let after = alice_group.seal(b"after bob is removed, via ffi".to_vec()).unwrap();
+        assert_eq!(carol_group.open(after.clone()).unwrap(), b"after bob is removed, via ffi");
+
+        // Bob's handle never processed the Remove commit, so it's stuck at the pre-removal
+        // epoch and can't decrypt a message sealed under the new one.
+        assert!(bob_group.open(after).is_err());
+    }
+
+    #[test]
+    fn remove_member_errors_for_an_unknown_fingerprint_via_ffi() {
+        let alice = FfiMlsMember::new(fresh_identity()).unwrap();
+        let alice_group = alice.create_group().unwrap();
+        assert!(alice_group.remove_member("00".repeat(32)).is_err());
+    }
+
+    #[test]
+    fn self_update_round_trip_via_ffi() {
+        let alice = FfiMlsMember::new(fresh_identity()).unwrap();
+        let alice_group = alice.create_group().unwrap();
+
+        let bob = FfiMlsMember::new(fresh_identity()).unwrap();
+        let bob_key_package = bob.key_package_bytes().unwrap();
+        let output = alice_group.add_member(bob_key_package).unwrap();
+        let bob_group = bob.join_from_welcome(output.welcome_bytes).unwrap();
+
+        let update_output = alice_group.self_update().unwrap();
+        bob_group.process_commit(update_output.commit_bytes).unwrap();
+
+        let sealed = alice_group.seal(b"hello after self-update, via ffi".to_vec()).unwrap();
+        assert_eq!(bob_group.open(sealed).unwrap(), b"hello after self-update, via ffi");
     }
 }

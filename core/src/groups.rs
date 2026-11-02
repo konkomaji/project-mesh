@@ -45,11 +45,38 @@
 //! `DurableStore` identically to Direct/Channel/Broadcast traffic, per `docs/ARCHITECTURE.md`
 //! §1's "relays see only opaque sealed envelopes."
 //!
+//! **Member removal** ([`MlsGroupHandle::remove_member`]) and **self-update**
+//! ([`MlsGroupHandle::self_update`]), added in a later pass: real `openmls::group::MlsGroup`
+//! API (`remove_members`, `self_update`), verified against the vendored `openmls` 0.8.1 source
+//! under `~/.cargo/registry/src/.../openmls-0.8.1/src/group/mls_group/{membership,updates}.rs`
+//! before writing any integration code, the same discipline this project's PQXDH/ML-KEM work
+//! used rather than guessing method names from memory. `remove_member` looks the target up by
+//! their app `Identity` fingerprint (the same bytes already embedded as the MLS credential's
+//! identity in [`MlsMember::derive_credential_with_key`]) via `MlsGroup::members()`, builds a
+//! Remove proposal + Commit (`MlsGroup::remove_members`), and merges it into the remover's own
+//! state immediately — mirroring exactly how [`MlsGroupHandle::add_member`] already handles its
+//! Commit. Other members apply the same Commit via the existing [`MlsGroupHandle::process_commit`]
+//! (unchanged — it's already generic over any commit content, add or remove). The removed
+//! member's own (unprocessed) handle is left at the pre-removal epoch, so any application message
+//! sealed under the new epoch fails to decrypt for them (`openmls` rejects an epoch it doesn't
+//! hold secrets for) — this module does not attempt to also deliver the Commit to the removed
+//! member and force an explicit `Inactive` transition, since a real deployment has no reason to
+//! route a removal Commit to the member being removed. `self_update` rotates this member's own
+//! leaf (HPKE encryption keypair, forward secrecy) via `MlsGroup::self_update` with
+//! `LeafNodeParameters::default()` (no credential/capabilities/extension change requested) and
+//! merges the resulting Commit the same way; other members apply it via the same
+//! `process_commit`.
+//!
 //! **Still not done, stated plainly:**
-//! - **UniFFI export.** Not exposed to Kotlin/Swift yet — `KeyPackage`/Commit/Welcome exchange
-//!   needs its own FFI design pass, the same way the transport callback interface did.
-//! - **Member removal, self-update, external commits.** `openmls` supports these; only the
-//!   add/join/application-message paths are exercised here so far.
+//! - **External commits** (`openmls::group::commit_builder::ExternalCommitBuilder`/
+//!   `MlsGroup::join_by_external_commit`). Looked at the vendored source this same pass; it's a
+//!   meaningfully bigger surface than remove/self-update (a `GroupInfo` distribution story this
+//!   module has no analog of yet, plus its own builder/finalize error types), and rushing it to
+//!   look done would be exactly the kind of rounding-up this project's docs culture forbids.
+//!   Left undone, honestly, not attempted.
+//! - **Small-group per-member-copy fallback** (`CRYPTOGRAPHY.md` §6). A separate transport/
+//!   encryption design question for very small groups, not an MLS commit type — out of scope for
+//!   this pass, not attempted.
 //! - **Snapshot cadence/atomicity.** `snapshot_to_disk` overwrites the whole file on every call
 //!   with no incremental/transactional semantics — fine for this pass's group sizes and message
 //!   rates, not benchmarked at scale.
@@ -377,9 +404,69 @@ impl MlsGroupHandle {
         }
     }
 
+    /// Remove a member, identified by their app `Identity` fingerprint (the same bytes already
+    /// embedded in their MLS credential's identity field, see `derive_credential_with_key`), and
+    /// commit immediately. Returns the Commit message (wire bytes, to send to the *other*
+    /// remaining members — **not** the removed member — so they stay in sync); `welcome_bytes`
+    /// is almost always `None` here (it's only `Some` when the queue of pending proposals also
+    /// contained an add, which this call never does on its own).
+    ///
+    /// Errors if no current member's credential matches `target_identity_fingerprint`.
+    pub fn remove_member(&mut self, target_identity_fingerprint: &[u8]) -> Result<RemoveMemberOutput> {
+        let target_index = self
+            .group
+            .members()
+            .find(|m| m.credential.serialized_content() == target_identity_fingerprint)
+            .map(|m| m.index)
+            .ok_or_else(|| MeshError::Group("target member not found in this group".into()))?;
+
+        let (commit, welcome, _group_info) = self
+            .group
+            .remove_members(&self.member.provider, &self.member.signer, &[target_index])
+            .map_err(|e| group_err("removing member", e))?;
+        self.group
+            .merge_pending_commit(&self.member.provider)
+            .map_err(|e| group_err("merging remove-member commit", e))?;
+
+        let commit_bytes = commit
+            .tls_serialize_detached()
+            .map_err(|e| group_err("serializing commit", e))?;
+        let welcome_bytes = welcome
+            .map(|w| w.tls_serialize_detached())
+            .transpose()
+            .map_err(|e| group_err("serializing welcome", e))?;
+
+        Ok(RemoveMemberOutput {
+            commit_bytes,
+            welcome_bytes,
+        })
+    }
+
+    /// Rotate this member's own leaf (a fresh HPKE encryption keypair — real forward secrecy,
+    /// not just a formality: `openmls`'s `LeafNode::update` always generates a new one
+    /// regardless of `LeafNodeParameters`, see the module doc) and commit immediately. Returns
+    /// the Commit message (wire bytes, to send to every other member so they stay in sync, via
+    /// the existing [`process_commit`](Self::process_commit)).
+    pub fn self_update(&mut self) -> Result<SelfUpdateOutput> {
+        let bundle = self
+            .group
+            .self_update(&self.member.provider, &self.member.signer, LeafNodeParameters::default())
+            .map_err(|e| group_err("self-updating", e))?;
+        self.group
+            .merge_pending_commit(&self.member.provider)
+            .map_err(|e| group_err("merging self-update commit", e))?;
+
+        let commit_bytes = bundle
+            .commit()
+            .tls_serialize_detached()
+            .map_err(|e| group_err("serializing commit", e))?;
+        Ok(SelfUpdateOutput { commit_bytes })
+    }
+
     /// Snapshot this group's entire persisted state to an AEAD-sealed file — see the module
     /// doc's "durable persistence" section for what this does and doesn't cover. Call after any
-    /// operation that mutates group state (`add_member`, `process_commit`, `seal`, `open`).
+    /// operation that mutates group state (`add_member`, `remove_member`, `self_update`,
+    /// `process_commit`, `seal`, `open`).
     pub fn snapshot_to_disk(&self, path: &Path, master_key: &[u8; 32]) -> Result<()> {
         let entries: Vec<(Vec<u8>, Vec<u8>)> = self
             .member
@@ -456,6 +543,15 @@ fn decode_kv_pairs(buf: &[u8]) -> Result<Vec<(Vec<u8>, Vec<u8>)>> {
 pub struct AddMemberOutput {
     pub commit_bytes: Vec<u8>,
     pub welcome_bytes: Vec<u8>,
+}
+
+pub struct RemoveMemberOutput {
+    pub commit_bytes: Vec<u8>,
+    pub welcome_bytes: Option<Vec<u8>>,
+}
+
+pub struct SelfUpdateOutput {
+    pub commit_bytes: Vec<u8>,
 }
 
 #[cfg(test)]
@@ -746,6 +842,81 @@ mod tests {
         let envelope = alice_group.seal_as_envelope(b"group envelope", Priority::Normal, 8, 9_999_999_999).unwrap();
         assert_eq!(envelope.addressing, Addressing::Group(alice_group.group_selector()));
         assert_eq!(bob_group.open_from_envelope(&envelope).unwrap(), b"group envelope");
+    }
+
+    #[test]
+    fn remove_member_round_trip_in_a_three_member_group() {
+        // Alice creates the group, adds Bob and Carol, then removes Bob. Carol (who processes
+        // the Remove commit) must still be able to exchange application messages with Alice
+        // afterwards; Bob's own (never-updated) handle must no longer be able to decrypt a
+        // message sealed under the post-removal epoch.
+        let alice = MlsMember::new(&Identity::generate()).unwrap();
+        let mut alice_group = alice.create_group().unwrap();
+
+        let bob = MlsMember::new(&Identity::generate()).unwrap();
+        let bob_fingerprint = bob.credential_with_key().credential.serialized_content().to_vec();
+        let bob_key_package = bob.key_package().unwrap();
+        let bob_output = alice_group.add_member(bob_key_package).unwrap();
+        let mut bob_group = bob.join_from_welcome(&bob_output.welcome_bytes).unwrap();
+
+        let carol = MlsMember::new(&Identity::generate()).unwrap();
+        let carol_key_package = carol.key_package().unwrap();
+        let carol_output = alice_group.add_member(carol_key_package).unwrap();
+        bob_group.process_commit(&carol_output.commit_bytes).unwrap();
+        let mut carol_group = carol.join_from_welcome(&carol_output.welcome_bytes).unwrap();
+
+        // Sanity: before removal, Bob can still read ordinary application traffic.
+        let before = alice_group.seal(b"before bob is removed").unwrap();
+        assert_eq!(bob_group.open(&before).unwrap(), b"before bob is removed");
+
+        let remove_output = alice_group.remove_member(&bob_fingerprint).unwrap();
+        assert!(remove_output.welcome_bytes.is_none());
+
+        // Carol (a remaining member) processes the Remove commit and stays in sync with Alice.
+        carol_group.process_commit(&remove_output.commit_bytes).unwrap();
+
+        let after = alice_group.seal(b"after bob is removed").unwrap();
+        assert_eq!(carol_group.open(&after).unwrap(), b"after bob is removed");
+
+        // Bob's own handle never processed the Remove commit (as a real deployment wouldn't
+        // route it to him), so it's stuck at the pre-removal epoch and can't decrypt a message
+        // sealed under the new one.
+        assert!(bob_group.open(&after).is_err());
+    }
+
+    #[test]
+    fn remove_member_errors_for_an_unknown_fingerprint() {
+        let alice = MlsMember::new(&Identity::generate()).unwrap();
+        let mut alice_group = alice.create_group().unwrap();
+        assert!(alice_group.remove_member(b"not a real member fingerprint").is_err());
+    }
+
+    #[test]
+    fn self_update_rotates_leaf_encryption_key_and_messages_still_roundtrip() {
+        let alice = MlsMember::new(&Identity::generate()).unwrap();
+        let mut alice_group = alice.create_group().unwrap();
+
+        let bob = MlsMember::new(&Identity::generate()).unwrap();
+        let bob_key_package = bob.key_package().unwrap();
+        let output = alice_group.add_member(bob_key_package).unwrap();
+        let mut bob_group = bob.join_from_welcome(&output.welcome_bytes).unwrap();
+
+        let key_before = alice_group.group.own_leaf().unwrap().encryption_key().clone();
+
+        let update_output = alice_group.self_update().unwrap();
+        let key_after = alice_group.group.own_leaf().unwrap().encryption_key().clone();
+        // Forward secrecy: self-update really did generate a fresh HPKE leaf key, not just bump
+        // the epoch without changing key material.
+        assert_ne!(key_before, key_after);
+
+        // Bob applies Alice's self-update commit and the two can still exchange messages.
+        bob_group.process_commit(&update_output.commit_bytes).unwrap();
+
+        let sealed = alice_group.seal(b"hello after my own self-update").unwrap();
+        assert_eq!(bob_group.open(&sealed).unwrap(), b"hello after my own self-update");
+
+        let reply = bob_group.seal(b"got it, alice").unwrap();
+        assert_eq!(alice_group.open(&reply).unwrap(), b"got it, alice");
     }
 
     #[test]
