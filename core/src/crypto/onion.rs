@@ -69,7 +69,7 @@ const HKDF_INFO: &[u8] = b"MESH_ONION_HOP";
 /// string ([`HKDF_INFO`]) to domain-separate this use from any other. Deliberately not a new,
 /// separate onion-only keypair: that would need its own discovery/publishing mechanism this
 /// pass does not build, a larger follow-up, not attempted here.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub struct RelayAddress(pub [u8; 32]);
 
 impl RelayAddress {
@@ -88,6 +88,64 @@ pub enum PeelResult {
     /// itself a complete, independently-decryptable onion packet, exactly the same shape as the
     /// one this hop received.
     Forward { next_hop: RelayAddress, packet: Vec<u8> },
+}
+
+/// Choose, in order, which relays an onion packet should route through: the first
+/// `hop_count - 1` entries of `candidates` (deduplicated, `destination` filtered out if present
+/// among them) followed by `destination` itself as the final hop. A pure function over an
+/// explicitly-passed candidate list — this crate has no peer-discovery/topology data structure to
+/// select *from* yet, and building one only to satisfy this function would be inventing
+/// machinery nobody asked for. The caller (native layer or a future topology module) is
+/// responsible for deciding what `candidates` to pass.
+///
+/// **What this does NOT do, stated plainly:**
+/// - No latency- or reliability-aware selection: candidates are taken in the order given, not
+///   ranked by any measured or estimated property of the relay.
+/// - No relay-capability filtering beyond what the type system already guarantees: every
+///   [`RelayAddress`] is, by construction, a 32-byte X25519 agreement public key, the same key
+///   every [`crate::identity::Identity`] already publishes for Noise/X3DH — see this module's own
+///   doc comment ([`RelayAddress`]) for why this crate does not mint a second, separate
+///   onion-capability flag. Every identity with a `RelayAddress` is already onion-capable by
+///   construction; there is nothing left to filter on.
+/// - No randomization: the same `candidates`/`destination`/`hop_count` always produces the same
+///   route. This is simpler to test and reason about, at a real cost — an adversary who can
+///   observe (or influence) the order `candidates` is built in can predict or bias route
+///   selection. Making route selection unpredictable (e.g. a caller-supplied RNG, or shuffling
+///   `candidates` before calling this) is a real follow-up, not attempted here.
+///
+/// Returns exactly `hop_count` addresses, `destination` last, suitable for passing to
+/// [`build_packet`] once `hop_count == HOP_COUNT`. Errors if `candidates` (after removing
+/// `destination` and duplicates) has fewer than `hop_count - 1` distinct entries, or if
+/// `hop_count` is `0`.
+pub fn select_route(
+    candidates: &[RelayAddress],
+    destination: RelayAddress,
+    hop_count: usize,
+) -> Result<Vec<RelayAddress>> {
+    if hop_count == 0 {
+        return Err(MeshError::Malformed("onion route hop_count must be at least 1"));
+    }
+    let needed_intermediates = hop_count - 1;
+    let mut intermediates: Vec<RelayAddress> = Vec::with_capacity(needed_intermediates);
+    for &candidate in candidates {
+        if intermediates.len() == needed_intermediates {
+            break;
+        }
+        if candidate == destination {
+            continue; // the destination is appended separately, as the fixed final hop
+        }
+        if intermediates.contains(&candidate) {
+            continue; // de-duplicate rather than route through the same relay twice
+        }
+        intermediates.push(candidate);
+    }
+    if intermediates.len() < needed_intermediates {
+        return Err(MeshError::Malformed(
+            "not enough distinct candidate relays to build a route of the requested hop count",
+        ));
+    }
+    intermediates.push(destination);
+    Ok(intermediates)
 }
 
 fn hop_key(shared_secret: &[u8; 32]) -> [u8; 32] {
@@ -311,6 +369,69 @@ mod tests {
             PeelResult::Final(payload) => assert_eq!(payload, Vec::<u8>::new()),
             _ => panic!("expected the final hop"),
         }
+    }
+
+    #[test]
+    fn select_route_is_deterministic_and_puts_destination_last() {
+        let (_a_id, a) = relay_pair();
+        let (_b_id, b) = relay_pair();
+        let (_c_id, c) = relay_pair();
+        let (_d_id, dest) = relay_pair();
+        let candidates = [a, b, c];
+
+        let route1 = select_route(&candidates, dest, 3).unwrap();
+        let route2 = select_route(&candidates, dest, 3).unwrap();
+        assert_eq!(route1, route2, "same inputs must produce the same route every time");
+        assert_eq!(route1.len(), 3);
+        assert_eq!(route1[2], dest, "destination must always be the final hop");
+        assert_eq!(&route1[..2], &[a, b], "intermediates taken in candidate order");
+    }
+
+    #[test]
+    fn select_route_skips_the_destination_if_it_appears_among_candidates() {
+        let (_a_id, a) = relay_pair();
+        let (_b_id, dest) = relay_pair();
+        let (_c_id, c) = relay_pair();
+        // dest appears in the candidate list itself -- must not be chosen as an intermediate,
+        // nor appear twice in the resulting route.
+        let candidates = [a, dest, c];
+
+        let route = select_route(&candidates, dest, 3).unwrap();
+        assert_eq!(route, vec![a, c, dest]);
+    }
+
+    #[test]
+    fn select_route_deduplicates_repeated_candidates() {
+        let (_a_id, a) = relay_pair();
+        let (_c_id, c) = relay_pair();
+        let (_d_id, dest) = relay_pair();
+        let candidates = [a, a, c]; // 'a' listed twice
+
+        let route = select_route(&candidates, dest, 3).unwrap();
+        assert_eq!(route, vec![a, c, dest], "a duplicate candidate must not fill two hop slots");
+    }
+
+    #[test]
+    fn select_route_errors_when_not_enough_distinct_candidates() {
+        let (_a_id, a) = relay_pair();
+        let (_d_id, dest) = relay_pair();
+        let candidates = [a]; // only one distinct candidate, but 2 intermediates needed for 3 hops
+
+        assert!(select_route(&candidates, dest, 3).is_err());
+    }
+
+    #[test]
+    fn select_route_with_hop_count_one_is_just_the_destination() {
+        let (_a_id, a) = relay_pair();
+        let (_d_id, dest) = relay_pair();
+        let route = select_route(&[a], dest, 1).unwrap();
+        assert_eq!(route, vec![dest]);
+    }
+
+    #[test]
+    fn select_route_rejects_zero_hop_count() {
+        let (_d_id, dest) = relay_pair();
+        assert!(select_route(&[], dest, 0).is_err());
     }
 
     #[test]

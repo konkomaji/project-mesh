@@ -11,9 +11,12 @@
 //! duress/panic-wipe, envelope size bucketing, envelope wire format, the store-carry-forward
 //! engine (in-memory + durable-encrypted, wired together via [`durable::DurableStore`]), the
 //! mesh engine loop (gossip, relay, rate limiting, client puzzle), and a UniFFI surface covering
-//! all of the above (including MLS, via `ffi_groups`) are implemented and tested. Not yet
-//! implemented: Sphinx onion routing — a tracked follow-up, not silently assumed done. See
-//! `docs/IMPLEMENTATION-STATUS.md` for the exact current picture.
+//! all of the above (including MLS, via `ffi_groups`) are implemented and tested. The
+//! Sphinx-style onion-routing fallback (`crypto::onion`, Phase 2 per the roadmap, implemented
+//! ahead of schedule — see that module's own doc comment for what it is and isn't) now also has
+//! route selection (`crypto::onion::select_route`) and intermediate-hop forwarding
+//! (`onion_relay::OnionRouter`, `ffi_onion`). See `docs/IMPLEMENTATION-STATUS.md` for the exact
+//! current picture, including what's still not done.
 
 pub mod bloom;
 pub mod crypto;
@@ -25,10 +28,12 @@ pub mod error;
 pub mod ffi;
 pub mod ffi_groups;
 pub mod ffi_node;
+pub mod ffi_onion;
 pub mod ffi_prekey;
 pub mod ffi_transport;
 pub mod groups;
 pub mod identity;
+pub mod onion_relay;
 pub mod persistence;
 pub mod puzzle;
 pub mod relay;

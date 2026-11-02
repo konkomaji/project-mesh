@@ -10,7 +10,16 @@ use crate::error::{MeshError, Result};
 
 /// Long-term identity key pair, generated entirely on-device at first launch.
 /// Never leaves the device; never touches a server.
-#[derive(ZeroizeOnDrop)]
+///
+/// `Clone` is derived so a long-lived coordinator that needs to own its own copy of an identity
+/// (e.g. `crate::onion_relay::OnionRouter`, constructed once from an already-generated
+/// [`crate::ffi::FfiIdentity`]) can do so without this module inventing a shared-ownership
+/// scheme of its own. This does duplicate secret key material in memory for as long as both
+/// copies live — each copy is independently zeroized on its own `Drop`, same guarantee a single
+/// copy already had; this is not a new at-rest exposure (`to_bytes` already lets a caller export
+/// the same material), just an additional in-memory copy, stated plainly rather than silently
+/// introduced.
+#[derive(Clone, ZeroizeOnDrop)]
 pub struct Identity {
     #[zeroize(skip)] // SigningKey does not implement Zeroize; scope for hardening later.
     signing: SigningKey,

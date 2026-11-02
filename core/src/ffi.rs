@@ -217,6 +217,36 @@ pub fn onion_peel_layer(my_identity: &FfiIdentity, packet: Vec<u8>) -> Result<Ff
     }
 }
 
+/// Choose, in order, which relays an onion packet should route through. Mechanical wrapper over
+/// [`crate::crypto::onion::select_route`] — see that function's own doc comment for exactly what
+/// it does and does not do (no latency/reliability-aware selection, no relay-capability filtering
+/// beyond "has a 32-byte agreement key," no randomization). `candidates` and `destination` are
+/// each a relay's 32-byte X25519 agreement public key (see [`FfiIdentity::agreement_key_bytes`]).
+/// Returns exactly `hop_count` addresses, `destination` last, ready to pass to
+/// [`onion_build_packet`] once `hop_count == `[`onion_hop_count`].
+#[uniffi::export]
+pub fn onion_select_route(candidates: Vec<Vec<u8>>, destination: Vec<u8>, hop_count: u32) -> Result<Vec<Vec<u8>>, FfiError> {
+    use crate::crypto::onion::{select_route, RelayAddress};
+
+    let destination_bytes: [u8; 32] = destination
+        .as_slice()
+        .try_into()
+        .map_err(|_| FfiError::Malformed("onion destination must be exactly 32 bytes".into()))?;
+    let destination = RelayAddress(destination_bytes);
+
+    let mut candidate_addresses = Vec::with_capacity(candidates.len());
+    for candidate in &candidates {
+        let bytes: [u8; 32] = candidate
+            .as_slice()
+            .try_into()
+            .map_err(|_| FfiError::Malformed("each onion route candidate must be exactly 32 bytes".into()))?;
+        candidate_addresses.push(RelayAddress(bytes));
+    }
+
+    let route = select_route(&candidate_addresses, destination, hop_count as usize)?;
+    Ok(route.into_iter().map(|addr| addr.0.to_vec()).collect())
+}
+
 impl FfiIdentity {
     /// Crate-internal accessor to the wrapped [`CoreIdentity`] — lets other FFI modules
     /// (`ffi_groups.rs`) build on an already-generated identity without duplicating identity

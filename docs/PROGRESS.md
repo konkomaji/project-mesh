@@ -2421,3 +2421,73 @@ commit as the code, per this file's own and `IMPLEMENTATION-STATUS.md`'s rule. C
 gap during a routine status recap rather than finding it stale months later is the honest
 outcome, but the rule itself -- log in the same commit -- is the one to actually follow next
 time, not re-break.
+
+## 2026-11-02 -- Closed three real gaps in the Sphinx-style onion-routing fallback: route
+## selection, relay-capability decision, intermediate-hop forwarding (Rust core only)
+
+**Scope, stated up front:** `core/` only, as directed -- no Android/Kotlin touched this pass.
+The route-selection and forwarding FFI this adds (`onionSelectRoute`, `FfiOnionRouter`) is not
+wired into `betar-app`'s `OnionRelay.kt` yet; that remains a later pass.
+
+**Route selection** (`crate::crypto::onion::select_route`): a pure function over an explicitly
+passed candidate list, picking the first `hop_count - 1` distinct, non-destination candidates in
+the order given, then appending the destination as the fixed final hop. Deliberately not a
+peer-discovery/topology system -- this crate has no such structure to select from yet, and
+building one only to satisfy this function would have been inventing machinery nobody asked
+for. Stated in the function's own doc comment: no latency/reliability-aware ranking, no
+relay-capability filtering beyond what the type already guarantees (see next), and no
+randomization -- the same inputs always produce the same route, a real predictability gap
+against an adversary who can observe or influence the candidate list's order, not hidden.
+
+**Relay-capability signaling: decided, not built.** Every peer with a known onion
+`RelayAddress` is assumed onion-capable, full stop. A `RelayAddress` *is* the same X25519
+agreement key every `Identity` already publishes for Noise/X3DH (`onion.rs`'s own doc comment
+from the 2026-11-01 session already said this); there is no real case in this codebase today of
+an addressable peer that can't peel a layer, so a separate capability flag/advertisement would
+be machinery with nothing to flag. Said explicitly in `onion_relay.rs`'s own module doc rather
+than built anyway.
+
+**Intermediate-hop forwarding** (`crate::onion_relay::OnionRouter`, plain Rust, transport-
+agnostic exactly like `RelayEngine`; `crate::ffi_onion::FfiOnionRouter`, the UniFFI wrapper that
+owns the actual transport): peels one onion layer and, if this node isn't the final hop, looks up
+the next hop's currently-registered peer handle and forwards the peeled packet via the transport
+automatically -- the same "native layer only moves bytes, everything else happens in Rust"
+pattern `FfiMeshNode::on_frame` already established for ordinary mesh relay. Kept as its own
+small coordinator rather than a new field on `FfiMeshNode`, on purpose: the onion fallback must
+stay an explicit, separately-invoked path, not implicitly part of the default Direct-message
+send flow (the project's own scope decision, `CRYPTOGRAPHY.md` §7.3) -- a native layer that never
+constructs an `FfiOnionRouter` is completely unaffected by this addition.
+
+**What `OnionRouter`'s address book does and doesn't do, stated plainly:** `register_peer`/
+`forget_peer` let a caller tell it "this onion address is reachable via this peer handle right
+now" -- but nothing in this crate populates that mapping on its own. A real app needs its own
+mechanism (e.g. learned during a handshake or identity exchange) to call `register_peer`; without
+it, `handle_packet` fails closed rather than guessing, by design, not an oversight to fix later
+in secret.
+
+**`Identity` now derives `Clone`** (previously it didn't), so `OnionRouter`/`FfiOnionRouter` can
+own their own copy without this crate inventing a shared-ownership scheme. Stated plainly in
+`identity.rs`'s own doc comment: this duplicates secret key material in memory for as long as
+both copies live, each independently zeroized on its own `Drop` -- not a new at-rest exposure
+(`to_bytes` already lets a caller export the same material), just an additional in-memory copy.
+
+**Tests:** 6 for `select_route` (determinism, destination always last and never duplicated,
+de-duplicating repeated candidates, the "not enough distinct candidates" error path, hop_count=1,
+hop_count=0 rejected), 5 for `OnionRouter` (a real multi-hop forward-then-deliver sequence driven
+through actual `handle_packet` calls -- mirrors `dtn_sim.rs`'s "drive real engine code through a
+scripted sequence" style rather than mocking the protocol -- plus composing with `select_route`
+end to end, failing closed on an unregistered or forgotten peer, and rejecting a node not on the
+route), 3 for `FfiOnionRouter` (auto-forwarding via a recording mock transport through two hops to
+real delivery, failing closed without a registered peer, and confirming final-hop delivery never
+touches the transport). 214/214 core tests pass (`cargo test --release`, this session; was
+200 before this session's two new modules' 14 new tests -- `21` onion-related tests total,
+7 pre-existing packet tests plus these 14).
+
+**Not done, stated plainly:** no on-device verification of any of this (no Android SDK in this
+session's environment -- compiles and its own tests pass under `cargo test --release`, nothing
+more claimed). Not wired into `betar-app`/Kotlin at all (out of scope for this pass). Still not
+wired into the default Direct-message send path -- remains fallback-only, unchanged. No mix-net
+timing/batching (unchanged, explicitly out of scope per `onion.rs`'s own doc). `select_route`'s
+lack of randomization and `OnionRouter`'s caller-maintained address book are both real,
+documented gaps, not silently glossed over -- see `onion.rs`/`onion_relay.rs`'s own doc comments
+and the matching `IMPLEMENTATION-STATUS.md` row for the exact wording.
