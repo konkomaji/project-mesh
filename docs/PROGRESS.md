@@ -2566,3 +2566,71 @@ Android/Kotlin yet** -- both are explicitly scoped to `core/` only this pass, an
 `betar-app` (`OnionRelay.kt` for onion, `GroupMessaging.kt` for MLS removal/self-update's
 "you were removed" UX) is real, not-yet-started work for a later pass, not implied or rounded up
 to done here.
+
+## 2026-11-27 -- Wired MLS member removal/self-update and the onion-routing fallback into the
+## Android app (`betar-app/`), plus a corrupted native-library fix found on the way
+
+**Picks up the 2026-11-02 handoff:** both Rust features from that pass had FFI exports and tests,
+but nothing in the Kotlin app called them. This pass wires both. All of it is Kotlin in
+`betar-app/`; no Rust code changed.
+
+**MLS, `GroupMessaging.kt` + `GroupConversationScreen.kt`:**
+- `GroupMessenger.removeMember(session, fingerprintHex)` calls `FfiMlsGroupHandle::removeMember`
+  and returns the Commit for the *remaining* members. Removing yourself is refused (use leave).
+- `GroupMessenger.selfUpdate(session)` calls `selfUpdate` and returns the Commit for every other
+  member.
+- `GroupMessenger.leaveGroup(session)` deletes this device's copy only (snapshot file, wrapped
+  signer, label). MLS has no leave a member can complete alone, so other members still list the
+  device until one of them removes it. The confirm dialog says so.
+- **Removed-member UX, a heuristic:** a removed member is never sent the removal Commit, so
+  nothing can tell it "you were removed." `GroupSession.possiblyLostAccess` turns on after 3
+  consecutive undecryptable envelopes for that group, and the banner names both possible causes
+  (missing a Commit, or removed). Two false-positive paths were found and closed while writing
+  it: (1) MLS can't decrypt a member's own messages, so own posts coming back through the store
+  would have counted; `send` now marks its own envelope seen. (2) `seenEnvelopeIds` is in-memory,
+  so after a restart the whole backlog fails again; each session's first store pass doesn't count.
+- The screen gets a "Manage group" panel: apply a Commit (this UI didn't exist before; the
+  `group_apply_commit_*` strings were orphaned), remove a member, rotate own keys, delete locally.
+- **Two pre-existing bugs fixed:** the group screen showed the *Channel* warning ("anyone who
+  knows the name and passphrase can read this"), false for an MLS group, now "Only members of
+  this group can read it." And a member's own sent posts never appeared in their own group view
+  (MLS can't open own messages); `send` now adds them locally.
+
+**Onion routing, new `onion/OnionService.kt`:**
+- Link demux in Kotlin, no wire change to Rust: mesh frames always start with `WIRE_VERSION`
+  (`1`), so `0xA0` = onion packet, `0xA1` = relay hello (`[0xA1][32-byte X25519 address]`).
+  `MeshCoordinator` gained a `SideChannel` hook that sees frames before `FfiMeshNode`.
+- One `FfiOnionRouter` per app, given a transport wrapper that prefixes `0xA0` on forwarded
+  packets.
+- **Relaying is opt-in, default off** (Privacy screen switch). A relay's hello is its long-term
+  X25519 agreement key, so announcing it makes the device recognizable across places. Non-relays
+  still learn relays' addresses from hellos and can send through them. Non-relays never forward,
+  but still accept final delivery.
+- Final hop = exit relay: the payload must parse as an envelope, then goes in via `composeLocal`
+  and floods normally. This hides who *physically* introduced an envelope, nothing more. Whatever
+  the envelope itself names (a Direct envelope's sender fingerprint, a signed post's author) is
+  still visible after exit.
+- `sendEnvelopeViaOnion(envelopeBytes)` builds a 3-hop route from neighbor relays (shuffled, then
+  `onionSelectRoute`) and sends to hop 1. **No caller and no UI yet**: still fallback-only, nothing
+  in the default send paths uses it.
+- Per-peer cap of 30 onion packets/minute, because onion packets skip `RelayEngine`'s puzzle and
+  rate limits.
+
+**Still open, stated plainly:**
+- No topology knowledge. A sender knows only its own neighbors, so a route delivers only if hop 1
+  links to hop 2 and hop 2 to hop 3 (true in an all-in-range cluster, false otherwise).
+- Hellos are unauthenticated. A lying neighbor can drop traffic, but it can't read it.
+- Per-hop size shrink (§7.3) and deterministic route selection are unchanged.
+- No member list API, so removal is by pasted fingerprint. External commit is still not built.
+- **Nothing here has run on a device.** This host's emulator won't start ("x86_64 emulation
+  currently requires hardware acceleration", hypervisor driver not installed) and no phone was
+  attached. Verified only by `compileDebugKotlin` + `assembleDebug` succeeding.
+
+**Native-library corruption, found and fixed this pass:** all three
+`betar-app/app/src/main/jniLibs/*/libmesh_core.so` (dated 2026-11-21) were entirely zero bytes,
+same size as the real libraries, not valid ELF. Any APK built from them would crash at launch.
+The cargo outputs in `betar-app/core/target/*/release/` were intact and contained the new symbols.
+Re-ran `cargo ndk`; it re-copied only x86_64 (the other two had unchanged mtimes), so arm64 and
+armv7 were copied by hand and all three verified by md5 against the cargo outputs. Cause unknown:
+no other files on the drive were zeroed (scanned everything modified 2026-11-20..22). The
+libraries are gitignored, so git had nothing to restore them from.
