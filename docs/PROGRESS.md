@@ -2634,3 +2634,39 @@ Re-ran `cargo ndk`; it re-copied only x86_64 (the other two had unchanged mtimes
 armv7 were copied by hand and all three verified by md5 against the cargo outputs. Cause unknown:
 no other files on the drive were zeroed (scanned everything modified 2026-11-20..22). The
 libraries are gitignored, so git had nothing to restore them from.
+
+## 2026-11-29 -- First run on real phones: two devices, one launch crash and three UI bugs fixed
+
+**First time Betar has run on hardware.** Two phones over wireless adb: a Google Pixel 6a on
+Android 17 and a Nothing A001 on Android 16. Full log, logcat dumps and screenshots are in
+`local/device-test-2026-11-29/` (gitignored).
+
+**Fixed in `betar-app/` and re-checked on both phones:**
+- **Crash on every launch after onboarding.** `FeedTab.kt` put a sealed class (`FeedRoute`) in
+  `rememberSaveable`, and Compose threw `IllegalArgumentException` the first time the Feed tab
+  composed. Feed is the start tab, so the app couldn't be used at all. A String `Saver` fixes it.
+- **Edge-to-edge.** targetSdk 35 forces edge-to-edge on Android 15+. Bottom buttons sat under the
+  3-button nav bar, status-bar icons were white on a light background, and the XML window
+  background (Material lavender) showed instead of Civic Calm. `MainActivity.kt` now enables
+  edge-to-edge with bar icons that follow the app theme, paints the theme background and pads
+  content to the safe area.
+- **Auto-generated display name failed its own rule.** Names like "WarmField42" were 9 to 13
+  characters against a 3..8 limit, so the identity screen's Continue stayed disabled. The
+  generator now uses two 4-letter words, and replaces a saved name that is invalid.
+- The permissions title said "Three things to allow" over four items. It now says "What to allow".
+
+**Seen working:** install, launch, the native library loads, onboarding, identity (the ID stays
+the same across reinstall), permission prompts, the OEM battery guidance. Phone 2's feed header
+showed "Connected, 1 phones nearby", which is the first real phone-to-phone link. Posting, DMs,
+groups, relay and onion were not tested yet.
+
+**Still open, stated plainly:**
+- The identity screen doesn't scroll. At font scale 1.15 the "Get started" button is squashed
+  and loses its label.
+- `RECORD_AUDIO` isn't declared, but onboarding promises a microphone for voice notes.
+- Location and Microphone are listed in onboarding but never requested there.
+- An empty saved name still shows "Picked for you".
+- Onboarding restarts from the start if the app is relaunched partway through.
+- Android 17 shows a "16 KB: RELRO alignment check failed" dialog for debuggable builds. All
+  arm64 libraries are flagged; LOAD alignment and zip offsets are fine but RELRO end is not
+  16 KB aligned. Not blocking on 4 KB-page phones.
