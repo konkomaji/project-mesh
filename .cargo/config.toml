@@ -1,0 +1,11 @@
+# Android 15+ devices can use 16 KB memory pages. NDK r27 already aligns each LOAD segment to
+# 16 KB (max-page-size), but it still pads the GNU_RELRO segment to 4 KB pages
+# (common-page-size). On a 16 KB-page device the loader then cannot protect RELRO cleanly, and
+# Android 17 shows a "not 16 KB compatible" dialog at launch (found on a Pixel 6a, 2026-11-29).
+# common-page-size=16384 pads RELRO to a 16 KB boundary too. Check a built library with
+# `llvm-readelf -lW libmesh_core.so`: GNU_RELRO's VirtAddr + MemSiz must be a multiple of 0x4000.
+[target.aarch64-linux-android]
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384", "-C", "link-arg=-Wl,-z,common-page-size=16384"]
+
+[target.x86_64-linux-android]
+rustflags = ["-C", "link-arg=-Wl,-z,max-page-size=16384", "-C", "link-arg=-Wl,-z,common-page-size=16384"]

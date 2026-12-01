@@ -2670,3 +2670,24 @@ groups, relay and onion were not tested yet.
 - Android 17 shows a "16 KB: RELRO alignment check failed" dialog for debuggable builds. All
   arm64 libraries are flagged; LOAD alignment and zip offsets are fine but RELRO end is not
   16 KB aligned. Not blocking on 4 KB-page phones.
+
+## 2026-12-02 — Open on-device bugs fixed on the Nothing phone; session stopped for a pivot
+
+Picked up the 2026-11-29 bug list on p2 (Nothing A001, Android 16) over wireless adb. Stopped
+mid-session by the user for a large pivot. Full log: `local/device-test-2026-12-02/SESSION-LOG.md`.
+
+Fixed and verified on p2: onboarding step now survives an app kill or the language-change
+recreate; the identity screen scrolls and keeps its buttons reachable at font scale 1.3; the name
+hint no longer says "Picked for you" for an empty name, and Skip saves the picked name instead of
+an empty one; RECORD_AUDIO and ACCESS_COARSE_LOCATION are declared, and onboarding now requests
+the location and microphone it lists; the Feed's "Use my location" requests FINE and COARSE
+together (Android 12+ silently ignores FINE alone, so it never prompted before).
+
+16 KB pages: `.cargo/config.toml` adds `-z common-page-size=16384` for the 64-bit Android
+targets. Rebuilt `libmesh_core.so`; GNU_RELRO now ends on a 16 KB boundary (arm64 0x3A0000,
+x86_64 0x448000). Not yet confirmed on the Pixel 6a (Android 17), the phone that showed the
+warning.
+
+Open: with only "Approximate" location granted, `LocationHelper` asked the GPS provider and got
+nothing. A fix is written in `LocationHelper.kt` but was **not compiled or tested** when the
+session stopped. The voice-note recording backend is still not wired. Nothing pushed.
