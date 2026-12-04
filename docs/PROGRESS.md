@@ -2691,3 +2691,34 @@ warning.
 Open: with only "Approximate" location granted, `LocationHelper` asked the GPS provider and got
 nothing. A fix is written in `LocationHelper.kt` but was **not compiled or tested** when the
 session stopped. The voice-note recording backend is still not wired. Nothing pushed.
+
+## 2026-12-03 to 12-04 -- Redesign: cleanup, foundation, and the Feed, Chats, You and My code screens
+
+Design direction (owner decisions): Apple-led, calm, hairlines over cards. Geist is the font,
+bundled in the APK. Relay Dots is the logo. The bottom bar is full width with three labelled
+tabs (Feed, Chats, You), and there is no FAB. Type sizes follow Instagram on Android, with no
+in-app text-size setting. The post menu leads with "Add a note". Design source of truth:
+`local/design-2026-12-02/DESIGN-PHILOSOPHY.md` (draft 2) and the HTML preview (draft 3) next to it.
+
+betar-app commits, all local and **not pushed**:
+- `511a028` cleanup: minSdk 31, Bengali, the language picker and voice notes removed, dead
+  strings removed, lint.xml scoped to the UniFFI bindings.
+- `3b51604` foundation: new palette (light, dark, high contrast), Geist type scale, radii
+  8/14/18/22/28, three-tab full-width bar, and Nearby as an overlay.
+- `ef47996` Geist variable font vendored (OFL text shown on the licenses screen).
+- `d70791f` shared component kit (`ui/components/Kit.kt`) and the Feed redesign. The mesh
+  ribbon is gone; a signal pill in each tab header shows mesh state and opens Nearby.
+- `71d0e49` Chats list and direct thread.
+- `43b6b38` You (grouped settings) and one shared My code page. The QR now uses error
+  correction H because the Relay Dots mark sits over its centre.
+- `4907c93` caution banners use the amber warning colour; real errors stay red.
+
+Every commit builds and passes `lintDebug`. **Nothing has been run on a phone yet.** The QR
+with the centre mark has not been scan-tested.
+
+Not restyled yet (they have the new back bar but old bodies): group and channel threads, create
+group, join channel, the scan screen, Nearby, onboarding, Appearance, Privacy, and the document
+screens. Unused strings left by the You rewrite are not cleaned up.
+
+Website: a first static marketing site was started in `local/website/` (gitignored, offline,
+same design language). Not published.
