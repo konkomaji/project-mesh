@@ -1,5 +1,11 @@
 # Localization, Accessibility, and UX
 
+> **Retired on 2026-12-04.** This document no longer describes Betar. Betar ships in English
+> only. The language picker and the Bengali strings were removed from the app on 2026-12-03.
+> Community translations may come later, but they are not planned work today. For the current
+> design, accessibility and type rules, read [`DESIGN-BRIEF.md`](DESIGN-BRIEF.md). The text
+> below is kept as a record of the earlier plan.
+
 Companion to `WHITEPAPER.md` §10. The user base is genuinely Indian: many languages, wide
 literacy range, and inexpensive hardware. The design treats these as first-order constraints,
 not afterthoughts.
