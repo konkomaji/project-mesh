@@ -18,7 +18,7 @@
 [![Docs licence](https://img.shields.io/badge/docs%20licence-CC%20BY--SA%204.0-lightgrey)](docs/GOVERNANCE.md)
 [![Status](https://img.shields.io/badge/status-pre--alpha-orange)](docs/IMPLEMENTATION-STATUS.md)
 
-**[Read the whitepaper](WHITEPAPER.md)** &middot; **[Betar app repo](https://github.com/konkomaji/betar)**
+**[Read the whitepaper](WHITEPAPER.md)** &middot; **[Betar app repo](https://github.com/konkomaji/betar)** &middot; **[Betar website](https://konkomaji.com/betar/)**
 
 **Developed by [Konko Maji](https://konkomaji.com/)**
 
