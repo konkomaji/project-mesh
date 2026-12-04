@@ -13,7 +13,7 @@
 [![Docs licence](https://img.shields.io/badge/docs%20licence-CC%20BY--SA%204.0-lightgrey)](docs/GOVERNANCE.md)
 [![Status](https://img.shields.io/badge/status-pre--alpha-orange)](docs/IMPLEMENTATION-STATUS.md)
 
-**[Read the whitepaper](WHITEPAPER.md)** &middot; **[Betar app repo](https://github.com/konkomaji/betar)** &middot; **[Betar website](https://konkomaji.github.io/betar/)**
+**[Read the whitepaper](WHITEPAPER.md)** &middot; **[Betar app repo](https://github.com/konkomaji/betar)**
 
 **Developed by [Konko Maji](https://konkomaji.com/)**
 
@@ -33,7 +33,7 @@ Project Mesh is a communication protocol with no server. This repository holds t
 **[konkomaji/betar](https://github.com/konkomaji/betar)**. Betar includes this repo as a git
 submodule at `core/`. Every app built on this protocol uses the same implementation of the
 cryptography and the mesh engine. For the app's features, screenshots, releases and build
-steps, go to the Betar repo or the [Betar website](https://konkomaji.github.io/betar/).
+steps, go to the [Betar repo](https://github.com/konkomaji/betar).
 
 ## Why it exists
 

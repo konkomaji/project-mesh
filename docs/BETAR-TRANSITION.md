@@ -25,9 +25,9 @@ correct.
 | Thing | Current value |
 |---|---|
 | Product | Betar is a censorship-resistant social platform with chat (the 2026-10-31 pivot): a feed in location rooms, 1:1 chat, group chat, channels and Community Notes. It is not a disaster-safety app. |
-| Repos | [`konkomaji/betar`](https://github.com/konkomaji/betar) holds the Android app and its website. [`konkomaji/project-mesh`](https://github.com/konkomaji/project-mesh) holds the protocol, the Rust core and the protocol docs. |
-| Betar website | https://konkomaji.github.io/betar/ |
-| Logo | Relay Dots, chosen 2026-12-03. The wire mark in Parts 1, 5 and 6 is superseded. The launcher icon still uses the wire mark. |
+| Repos | [`konkomaji/betar`](https://github.com/konkomaji/betar) holds the Android app. [`konkomaji/project-mesh`](https://github.com/konkomaji/project-mesh) holds the protocol, the Rust core and the protocol docs. |
+| Betar website | None. GitHub Pages for `betar` was turned off on 2026-12-04, and the website files were removed from the repo. |
+| Logo | Relay Dots, chosen 2026-12-03. The wire mark in Parts 1, 5 and 6 is superseded. The launcher icon uses Relay Dots. |
 | Palette and type | See `docs/DESIGN-BRIEF.md` section 0. The brand blue in Part 1 and Civic Calm are superseded. |
 | Platform and language | Android 12 (API 31) or later. English (US) only. |
 | Framing | Part 2 rules 1 to 5 are superseded by the pivot. Betar is described plainly as censorship-resistant. Public docs carry the credit line "Developed by [Konko Maji](https://konkomaji.com/)". Rules 6 and 7 (no em dashes, plain sentences) still apply. |
