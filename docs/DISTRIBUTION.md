@@ -13,10 +13,10 @@ cloud**. Concretely:
 | Common Google dependency | What we use instead |
 |---|---|
 | Firebase Cloud Messaging (push) | No server push at all: the mesh is local; local notifications from the foreground service |
-| Google Maps SDK | **MapLibre GL Native + OpenStreetMap** offline tiles |
+| Google Maps SDK | None. Betar has no maps. Offline maps and MapLibre were removed in the 2026-10-31 pivot |
 | Play Services location | Android platform location APIs directly (opt-in, coarse) |
 | Play Integrity / SafetyNet | None (not needed; would add a Google dependency) |
-| Crashlytics / analytics | None, or a self-hostable/opt-in libre crash reporter with no PII |
+| Crashlytics / analytics | None. The design rules out analytics, crash-reporting and ad SDKs |
 | Play-only distribution | F-Droid + IzzyOnDroid + direct APK (Play optional) |
 
 Because there is **no server and no push**, the largest reason apps depend on Google
@@ -34,6 +34,7 @@ Because there is **no server and no push**, the largest reason apps depend on Go
   privileged channel.
 - Runs on **de-Googled ROMs** (GrapheneOS, LineageOS, /e/OS, CalyxOS) and on stock devices
   without Google connectivity.
+- Needs **Android 12 (API 31) or later**, since 2026-12-03. Earlier versions are not supported.
 
 ## 3. Reproducible builds (mandatory for a security tool)
 
@@ -65,8 +66,8 @@ Because there is **no server and no push**, the largest reason apps depend on Go
 
 ## 6. Why this matters for the mission
 
-- **Runs anywhere:** a de-Googled app works on cheap devices, custom ROMs, and in environments
-  with no Google reachability, including a device seized or wiped mid-protest or mid-shutdown.
+- **Runs without Google:** a de-Googled app works on custom ROMs and in environments with no
+  Google reachability, including a device seized or wiped mid-protest or mid-shutdown.
 - **No hidden dependency to fail or leak:** every network capability is either local (the mesh)
   or explicitly optional; there is no background beacon to a proprietary cloud.
 - **Verifiable trust:** open source + reproducible builds let the security community, not a

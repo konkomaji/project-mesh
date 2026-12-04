@@ -14,9 +14,9 @@ actually been verified so far, not what's aspired to.
 | `cargo-ndk` | 4.1.2 |
 | Android NDK | r27c (`27.2.12479018`) |
 | Android Gradle Plugin | 8.7.2 |
-| Kotlin | 2.1.20 |
+| Kotlin | 2.3.10 (raised from 2.1.20 on 2026-11-01, see betar `09b1063`) |
 | Gradle | 8.11.1 (via the committed wrapper, `android/gradle/wrapper/gradle-wrapper.properties`) |
-| `compileSdk` / `targetSdk` / `minSdk` | 35 / 35 / 26 |
+| `compileSdk` / `targetSdk` / `minSdk` | 35 / 35 / 31 (minSdk raised from 26 on 2026-12-03) |
 
 Every Android dependency in `android/app/build.gradle.kts` is pinned to an exact version already
 (no `+`/range selectors), confirmed by reading the file, not assumed.

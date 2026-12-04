@@ -95,7 +95,7 @@ This is the single most important transport constraint and is stated without eup
 
 ## 4. Wi-Fi Direct / Aware (Android)
 
-For payloads too large for comfortable BLE transfer (full-resolution **images**, voice notes),
+For payloads too large for comfortable BLE transfer (full-resolution **images**),
 Android devices negotiate a higher-throughput **Wi-Fi Direct** or **Wi-Fi Aware (NAN)** link,
 transfer the bulk data, and tear it down. Discovery can be bootstrapped over BLE.
 

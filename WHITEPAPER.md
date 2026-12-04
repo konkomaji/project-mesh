@@ -567,16 +567,17 @@ transport. All features run on the one mesh substrate. Full detail in
 
 ## 10. Localization, accessibility, and user experience
 
-Full detail in [`docs/LOCALIZATION-UX.md`](docs/LOCALIZATION-UX.md). Principles:
+Current design detail is in [`docs/DESIGN-BRIEF.md`](docs/DESIGN-BRIEF.md), section 0. Principles:
 
-- **Multiple languages, done properly.** English and Bengali ship as the default languages,
-  using open fonts (Noto Sans and Noto Sans Bengali) with correct script shaping, not merely
-  English with a translated string table. Other languages are community-contributed.
+- **One language for now.** Betar ships in English (US) only. Bengali and the in-app language
+  picker were removed on 2026-12-03. Community translations may come later. The UI font is
+  Geist (SIL OFL 1.1), bundled in the app. (`docs/LOCALIZATION-UX.md` is retired. See
+  `docs/DESIGN-BRIEF.md`.)
 - **Accessible by default.** Icon-led navigation and large touch targets, so reading fluency
   is not a hard prerequisite for using the app.
-- **Low-end devices.** Target inexpensive Android phones (roughly 2 GB RAM), a small
-  application size, and a small persistent footprint; minimize battery drain from scanning and
-  relaying, with user-visible controls and clear "relay mode" indication.
+- **Android 12 or later.** Betar needs Android 12 (API 31) since 2026-12-03. It keeps a small
+  application size and a small persistent footprint. It minimizes battery drain from scanning
+  and relaying, with user-visible controls and a clear indication of relay mode.
 - **Offline-first everywhere.** No screen ever blocks on a network call. Every interaction is
   designed for a device that may never touch the internet.
 
@@ -661,7 +662,7 @@ counsel should review before any launch.
 | Fully de-Googled, store-independent distribution | No | No | Yes | Partial | N/A | N/A | Yes | **Yes (F-Droid first)** |
 
 Phase 1 (phone-to-phone core) is implemented, verified on a real Android emulator, not only
-unit-tested in isolation, 191 core tests, plus a DTN simulation harness
+unit-tested in isolation, 220 core tests (re-run 2026-12-04), plus a DTN simulation harness
 (`core/src/dtn_sim.rs`) that drives the real relay engine through scripted contact schedules
 rather than a reimplemented protocol. **No independent security audit has been done**, and the
 Nostr relay bridge, Community Notes, and the LoRa backbone (Phase 3) remain in progress or not
@@ -716,14 +717,14 @@ The phased plan is maintained in [`docs/ROADMAP.md`](docs/ROADMAP.md). In brief:
   protocol decisions (crypto suite, envelope format) frozen for v1.
 - **Phase 1, Core engine and chat, Android first. In progress.** Everything reused without
   change: the Rust core (identity, Noise, Double Ratchet, PQXDH, MLS groups, Argon2id
-  channels, the store-carry-forward engine, encryption at rest, 191 tests), the Android BLE/
+  channels, the store-carry-forward engine, encryption at rest, 220 tests), the Android BLE/
   Wi-Fi Direct drivers, and Direct/Group/Channel messaging, all verified on-device. What the
   pivot adds, built but not yet verified on-device: the Feed as geohash-scoped rooms, the
   Nostr relay bridge, Community Notes-style fact-checking with client-side filtering, the
   image thumbnail/relay split, and one-shot location sharing (`docs/IMPLEMENTATION-STATUS.md`
   has the real per-feature detail and gaps).
 - **Phase 2, Reach and hardening.** iOS front-end, paused but not dropped; additional
-  languages; performance tuning for low-end devices; the onion-routing fallback option;
+  languages (community translations); performance tuning; the onion-routing fallback option;
   an independent security audit before any general-availability release.
 - **Phase 3, Hybrid (LoRa backbone).** LoRa companion-node bridge in the IN865 band (and
   regional equivalents elsewhere); reference node design; an open contribution model for

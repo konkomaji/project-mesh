@@ -26,22 +26,27 @@ transport stay exactly as they were. Only the app-level feature set and framing 
 **What I already built and reuse without change:**
 - **Rust core:** identity, Noise XX, Double Ratchet, X3DH and PQXDH async bootstrap, MLS groups
   (RFC 9420), passphrase channels, the envelope format, the store-carry-forward engine, dedup,
-  TTL, and encryption at rest. 191 tests pass. See `docs/IMPLEMENTATION-STATUS.md` for the exact
+  TTL, and encryption at rest. 220 tests pass (`cargo test --workspace`, re-run 2026-12-04). See `docs/IMPLEMENTATION-STATUS.md` for the exact
   state of every component.
 - **Android app:** Kotlin and Compose UI, a real BLE GATT driver, a real Wi-Fi Direct driver, and
   a foreground-service relay. OEM battery-whitelist guidance for the device vendors that need it.
 - **Messaging:** Direct, Group, Channel, and a Broadcast primitive I built for the app's earlier
   features. Feed posts, Community Notes, and ratings (Phase 1 below) reuse Broadcast with a
-  magic-byte-prefixed app-layer framing, geohash tagging, and image references on top. Still
-  missing: signing, the one real gap every Broadcast-based feature in this app shares.
-- **Localization foundation:** the framework exists. English ships today. Bengali is paused, not
-  deleted, see `docs/PROGRESS.md` for why.
+  magic-byte-prefixed app-layer framing, geohash tagging, and image references on top. Posts,
+  notes and ratings are signed with the device's long-term key (added 2026-11-01).
+- **Language:** English (US) only, by decision. Bengali and the language picker were removed on
+  2026-12-03. Community translations may come later.
 - **Distribution:** F-Droid and a signed direct APK. App stores are not the primary channel,
   since a store listing is itself a ban chokepoint a government can pressure.
-- **Testing:** a DTN simulation harness, a wire-parser fuzzing harness, and on-device tests on
-  low-end hardware.
+- **Testing:** a DTN simulation harness and a wire-parser fuzzing harness (written, not yet run,
+  see `docs/IMPLEMENTATION-STATUS.md`). The app first ran on two real phones on 2026-11-29 and
+  2026-12-02.
+- **Redesign (2026-12-03 and 2026-12-04):** minSdk 31 (Android 12). Three tabs (Feed, Chats,
+  You), the Geist font, the Relay Dots logo and a new palette. Voice notes are removed. It builds
+  and passes lint. It has not run on a phone yet. See `docs/DESIGN-BRIEF.md` section 0.
 
-**What the pivot adds, built 2026-11-01 but not yet verified on-device**
+**What the pivot adds, built 2026-11-01. The app launches on real phones, but these features
+have not been tested between two phones yet**
 (`docs/IMPLEMENTATION-STATUS.md` has the real per-feature detail and gaps):
 - **Feed, as geohash-scoped rooms.** Posts carry a geohash tag at a precision the user picks,
   from a city block up to a country. This is Bitchat's own pattern, not an invention of mine.
@@ -84,13 +89,14 @@ forward-secret messaging and a green reproducible build on F-Droid.
   exposed and needs an anonymity layer on top. It is not the default path for every message.
   **The crypto itself was built 2026-11-01, ahead of this phase's own schedule, on explicit
   request** (`core/src/crypto/onion.rs`, `docs/IMPLEMENTATION-STATUS.md` has the real detail and
-  the one stated limitation against Sphinx's own fixed-size guarantee). Still open, still
-  Phase 2 scope: route selection, mesh-forwarding wiring, and on-device verification.
+  the one stated limitation against Sphinx's own fixed-size guarantee). Route selection and
+  intermediate-hop forwarding followed in the core on 2026-11-02, and the app wiring on
+  2026-11-27. Still open: peer discovery for routes, and on-device verification.
 - **Independent external security audit.** This is a hard gate before any general-availability
   release, not a nice-to-have.
 
 **Exit criteria:** a cross-platform mesh with audit findings resolved and acceptable performance
-on target low-end devices.
+on target devices.
 
 ## Phase 3: Hybrid, LoRa backbone
 

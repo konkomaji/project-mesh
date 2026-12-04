@@ -17,6 +17,33 @@ not as current fact.
 
 ---
 
+## Part 0. Current state, 2026-12-04
+
+This part is current. Parts 1 to 9 are older. If they conflict with this part, this part is
+correct.
+
+| Thing | Current value |
+|---|---|
+| Product | Betar is a censorship-resistant social platform with chat (the 2026-10-31 pivot): a feed in location rooms, 1:1 chat, group chat, channels and Community Notes. It is not a disaster-safety app. |
+| Repos | [`konkomaji/betar`](https://github.com/konkomaji/betar) holds the Android app and its website. [`konkomaji/project-mesh`](https://github.com/konkomaji/project-mesh) holds the protocol, the Rust core and the protocol docs. |
+| Betar website | https://konkomaji.github.io/betar/ |
+| Logo | Relay Dots, chosen 2026-12-03. The wire mark in Parts 1, 5 and 6 is superseded. The launcher icon still uses the wire mark. |
+| Palette and type | See `docs/DESIGN-BRIEF.md` section 0. The brand blue in Part 1 and Civic Calm are superseded. |
+| Platform and language | Android 12 (API 31) or later. English (US) only. |
+| Framing | Part 2 rules 1 to 5 are superseded by the pivot. Betar is described plainly as censorship-resistant. Public docs carry the credit line "Developed by [Konko Maji](https://konkomaji.com/)". Rules 6 and 7 (no em dashes, plain sentences) still apply. |
+| Chat-only variant | The `betarchat` repo was deleted on 2026-10-31. No chat-only variant is planned. Parts 1, 3, 5 and 6 describe it as history only. |
+
+Part 8 has also changed:
+
+- The app ran on two real phones on 2026-11-29 and 2026-12-02. No message has been sent between
+  two phones yet. The 2026-12-03/04 redesign has not run on a phone.
+- Member removal, self-update and leave group were added on 2026-11-27. They have not run on a
+  phone.
+- QR scan-to-add shipped in `v0.1.3-prealpha`.
+- English only is now a decision, not a missing translation.
+
+---
+
 ## Part 1a. Reverted 2026-10-31 — current state
 
 | Thing | Current value |
@@ -70,7 +97,7 @@ not as current fact.
   civic tool toward nationalist coding.
 - **Logo concepts** 01 wire into air, 02 released ends, 04 unwound coil. Concept 03 won.
 
-## Part 2. Framing rules, which apply to every file from now on
+## Part 2. Framing rules (rules 1 to 5 superseded, see Part 0)
 
 These govern all documentation, all in app copy and all store listings.
 
@@ -328,7 +355,7 @@ Package id decided and renamed in code. Icons are not done.
       `betarcomms/project-mesh` mono-repo — Part 3's repo split hasn't happened, updating
       those now would be premature.
 
-## Part 6. Design
+## Part 6. Design (logo and palette superseded, see Part 0)
 
 - [x] Logo designed and delivered, `docs/assets/`. **This logo is Betar's only.**
 - [ ] **Decided 2026-07-29: Betar Chat needs its own separate logo, not a reuse or minor
@@ -384,7 +411,7 @@ Designing one is separate work from Betar Chat's logo gap above, not done here.
 - [ ] Write the store listing copy, following the framing rules in Part 2. First line is
       the promise, second line is remote areas and cyclones, messaging comes third.
 
-## Part 8. Still true, still not done
+## Part 8. Still true, still not done (partly out of date, see Part 0)
 
 Carried over from `IMPLEMENTATION-STATUS.md` because these matter for any release
 decision:

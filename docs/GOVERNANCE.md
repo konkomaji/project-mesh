@@ -38,12 +38,12 @@ posture (see `COMPLIANCE.md`).
   expectations, and the **framing discipline** below.
 - **Security disclosure policy:** a responsible-disclosure process and, before any
   general-availability release, an **independent external security audit** (a hard gate).
-- **Localization workflow:** community translation with a safety-term glossary
-  (`LOCALIZATION-UX.md`).
+- **Localization workflow:** Betar ships in English only today. A community translation
+  workflow with a safety-term glossary may come later.
 
 ## 4. Framing discipline (required of all contributors)
 
-Positioning is load-bearing (`docs/DESIGN-BRIEF.md`, `docs/BETAR-TRANSITION.md` Part 2). Every
+Positioning is load-bearing (`docs/DESIGN-BRIEF.md`). Every
 contributor agrees to consistent language in code, docs, commits, issues, and public
 communication:
 

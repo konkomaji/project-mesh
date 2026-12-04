@@ -3,17 +3,17 @@
 
 # Project Mesh
 
-**The protocol behind Betar: a social and chat network no government can switch off.**
+**The open protocol and Rust core behind Betar.**
 
-*Decentralized, delay-tolerant communication over Bluetooth LE and Wi-Fi Direct,*
+*Delay-tolerant, end-to-end encrypted communication over Bluetooth LE and Wi-Fi Direct,*
 *bridged to the open Nostr relay network when any device reaches the internet.*
 
-[![Core tests](https://img.shields.io/badge/core%20tests-191%20passing-brightgreen)](core/)
+[![Core tests](https://img.shields.io/badge/core%20tests-220%20passing-brightgreen)](core/)
 [![Code licence](https://img.shields.io/badge/code%20licence-AGPL--3.0--or--later-lightgrey)](LICENSE)
 [![Docs licence](https://img.shields.io/badge/docs%20licence-CC%20BY--SA%204.0-lightgrey)](docs/GOVERNANCE.md)
 [![Status](https://img.shields.io/badge/status-pre--alpha-orange)](docs/IMPLEMENTATION-STATUS.md)
 
-**[Read the whitepaper](WHITEPAPER.md)** &middot; **[Betar, the reference app](https://github.com/konkomaji/betar)** &middot; **[betar's website](https://konkomaji.github.io/betar/)**
+**[Read the whitepaper](WHITEPAPER.md)** &middot; **[Betar app repo](https://github.com/konkomaji/betar)** &middot; **[Betar website](https://konkomaji.github.io/betar/)**
 
 **Developed by [Konko Maji](https://konkomaji.com/)**
 
@@ -21,171 +21,165 @@
 
 ---
 
-I started Project Mesh to remove a single point of failure from communication: the server.
-A server can be subpoenaed. A server can be ordered offline. A server can be sold to someone
-who changes the rules. Project Mesh has none, by design.
+## What this repo is
 
-This repository holds the protocol and the shared Rust core (`core/`) that implements it.
-**[Betar](https://github.com/konkomaji/betar)** is the reference Android application built on
-top of it. Betar depends on this repo's `core/` as a git submodule, so every app built on this
-protocol shares one canonical implementation of the cryptography and the mesh engine.
+Project Mesh is a communication protocol with no server. This repository holds three things:
 
----
+- the protocol specification and design docs,
+- the shared Rust core (`core/`, the `mesh-core` crate) that implements it,
+- the research, threat model and live status behind both.
 
-### At a glance
+**This repo does not hold the app.** The Android app is **Betar**, in its own repository:
+**[konkomaji/betar](https://github.com/konkomaji/betar)**. Betar includes this repo as a git
+submodule at `core/`. Every app built on this protocol uses the same implementation of the
+cryptography and the mesh engine. For the app's features, screenshots, releases and build
+steps, go to the Betar repo or the [Betar website](https://konkomaji.github.io/betar/).
+
+## Why it exists
+
+A server is a single point of control. Someone can subpoena it, order it offline or buy it.
+Whoever controls the server decides who can speak.
+
+In 2026, Iran had an 88-day national internet shutdown, the longest on record. France's
+government asked its mobile carriers to be ready to block four social platforms for several
+hours. India ordered GitHub to restrict three repositories of Bitchat, a Bluetooth-mesh
+messenger with no server. Each action targeted a whole platform, because no smaller lever
+existed.
+
+Project Mesh removes that lever. No node is a hub. Any node can relay for any other node. If one
+device, one relay or one country's internet goes down, the rest of the network continues.
+
+Bitchat is the direct inspiration: Bluetooth mesh for local reach, public relays for longer
+reach, and no account or phone number. Project Mesh has its own independent cryptographic core.
+Betar adds a feed, Community Notes and group chat on top, not only direct messages.
+
+## At a glance
 
 | | |
 |---|---|
-| **Crypto** | Noise `XX` to Double Ratchet. X3DH plus hybrid post-quantum PQXDH (ML-KEM-1024) for offline first contact. MLS groups (RFC 9420). Argon2id passphrase channels. Envelope-size padding against traffic analysis. |
-| **Transport** | BLE dual-role GATT plus Wi-Fi Direct today, composed behind one mesh engine. Store-carry-forward gossip, TTL, rate limiting, a client puzzle. A Nostr relay bridge extends any local mesh cluster to the public internet the moment one device in it goes online. LoRa (865 to 868 MHz, India's licence-free band) is planned as a longer-range backbone. |
-| **Confidence** | 191 Rust tests. A DTN simulation harness that found a real relay bug. A wire-parser fuzzing harness. A security-review pass. |
-| **What it isn't** | No server, no account, no cloud, no independent security audit yet. See [`docs/THREAT-MODEL.md`](docs/THREAT-MODEL.md). |
+| **Crypto** | Noise `XX` into a Double Ratchet. X3DH plus hybrid post-quantum PQXDH (ML-KEM-1024) for offline first contact. MLS groups (RFC 9420) with member removal and self-update. Argon2id passphrase channels. Envelope-size padding against traffic analysis. Sphinx-style onion routing as a fallback path only. |
+| **Transport** | BLE (dual-role GATT) and Wi-Fi Direct, behind one mesh engine. Store-carry-forward gossip over multiple hops, with TTL, rate limiting and an optional client puzzle. A Nostr relay bridge connects a local mesh cluster to the internet when one device in it goes online. LoRa (865 to 868 MHz, India's licence-free band) is Phase 3 planning. |
+| **Confidence** | 220 Rust tests pass (`cargo test --workspace`, re-run 2026-12-04). A DTN simulation harness that found a real relay bug. A wire-parser fuzzing harness that has not run yet. |
+| **What it is not** | No server, no account, no cloud. No independent security audit yet. See [`docs/THREAT-MODEL.md`](docs/THREAT-MODEL.md). |
 
----
+## Status
 
-## Why this exists
+**Pre-alpha.** [`docs/IMPLEMENTATION-STATUS.md`](docs/IMPLEMENTATION-STATUS.md) has the status of
+each component. This is the short version.
 
-A server is a single point of control. Whoever runs it, or whoever can pressure whoever runs
-it, decides who gets to speak and who gets cut off. In 2026 alone, Iran ran an 88-day national
-internet shutdown, the longest on record. France's government asked its own mobile carriers to
-be ready to block four social platforms for several hours. India ordered GitHub to restrict
-three repositories of Bitchat, a Bluetooth-mesh messenger with no server to subpoena, because
-its anonymous design made lawful interception harder for the state. None of these actions
-targeted one bad post. Each one targeted an entire platform, because no narrower lever existed.
+**Built and unit-tested in `core/`:** identity (Ed25519 and X25519), the Noise `XX` handshake
+into a Double Ratchet, X3DH and hybrid PQXDH for first contact when both people are never online
+at once, MLS groups (via `openmls`) with add, remove and self-update, Argon2id channels, the
+envelope wire format and Bloom-filter gossip summaries, the store-carry-forward mesh engine,
+envelope-size padding, Sphinx-style onion packets with route selection and hop forwarding,
+encryption at rest (`redb` plus AEAD), and a UniFFI surface for all of it. A
+[DTN simulation harness](core/src/dtn_sim.rs) drives the real relay engine through scripted
+contact schedules, with no hardware.
 
-Project Mesh removes the lever. No node is a hub. Any node can relay for any other. Killing one
-device, one relay, or even one country's internet access does not kill the network, because the
-network was never one thing to kill.
+**Not done in the protocol:**
 
-Bitchat, built by Jack Dorsey's team, is the direct inspiration for this approach: Bluetooth
-mesh for local reach, a public relay network for everything beyond it, no account and no phone
-number required. Project Mesh and Betar build on the same idea, with an independent
-cryptographic core and a wider feature set: posts, fact-checking, and group chat, not only
-direct messages.
+- There has been no independent security audit. This is a hard gate before any general release.
+  See [`docs/GOVERNANCE.md`](docs/GOVERNANCE.md) section 3.
+- The [fuzzing harness](core/fuzz/) has not run. It does not build on the Windows development
+  machine (an MSVC and `cdylib` linker conflict). It needs Linux or CI.
+- The Nostr relay bridge works in the Betar app (Kotlin). It is not in `core/` yet.
+- Onion routing has no peer discovery for routes. It is a fallback path, not the default.
+- LoRa is design only. No hardware has been bought. See [`docs/HARDWARE-LORA.md`](docs/HARDWARE-LORA.md).
+- iOS comes later. It is paused, not dropped.
+
+**The app.** Betar's status is in [its own repo](https://github.com/konkomaji/betar). In short:
+the app was redesigned on 2026-12-03 and 2026-12-04. It builds and passes lint. The redesign has
+not been tested on a phone yet.
 
 ## Documentation map
 
 | Document | What it covers |
 |---|---|
-| [`WHITEPAPER.md`](WHITEPAPER.md) | The full research paper: problem, design, protocol, evaluation |
-| [`docs/IMPLEMENTATION-STATUS.md`](docs/IMPLEMENTATION-STATUS.md) | Live status: what's actually built versus still design-only, per component |
-| [`docs/PROGRESS.md`](docs/PROGRESS.md) | Running log: dated, one entry per work session, what happened and why |
-| [`docs/RESEARCH-FINDINGS.md`](docs/RESEARCH-FINDINGS.md) | Verified research and corrections, adversarially checked |
-| [`docs/BETAR-TRANSITION.md`](docs/BETAR-TRANSITION.md) | The rename and repo-split tracker: what's decided, what's left, in what order |
+| [`WHITEPAPER.md`](WHITEPAPER.md) | The research paper: problem, design, protocol, evaluation |
+| [`docs/IMPLEMENTATION-STATUS.md`](docs/IMPLEMENTATION-STATUS.md) | Live status: what is built and what is design only, per component |
+| [`docs/PROGRESS.md`](docs/PROGRESS.md) | Dated log, one entry per work session |
+| [`docs/RESEARCH-FINDINGS.md`](docs/RESEARCH-FINDINGS.md) | Verified research and corrections |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | System layers, the Rust core, module boundaries, the mesh-to-relay bridge |
-| [`docs/TRANSPORT.md`](docs/TRANSPORT.md) | BLE mesh, Wi-Fi Direct, LoRa; iOS and Android radio realities |
+| [`docs/TRANSPORT.md`](docs/TRANSPORT.md) | BLE mesh, Wi-Fi Direct, LoRa, and what iOS and Android radios allow |
 | [`docs/ROUTING-PROTOCOL.md`](docs/ROUTING-PROTOCOL.md) | Store-carry-forward routing, packet format, dedup, TTL |
-| [`docs/CRYPTOGRAPHY.md`](docs/CRYPTOGRAPHY.md) | Identity, Noise handshake, Double Ratchet, MLS, PQXDH, onion routing |
+| [`docs/CRYPTOGRAPHY.md`](docs/CRYPTOGRAPHY.md) | Identity, Noise, Double Ratchet, MLS, PQXDH, onion routing |
 | [`docs/THREAT-MODEL.md`](docs/THREAT-MODEL.md) | Adversaries, assets, attacks, mitigations, non-goals |
-| [`docs/HARDWARE-LORA.md`](docs/HARDWARE-LORA.md) | LoRa gateway spec, the 865 to 868 MHz band, node design |
-| [`docs/DISTRIBUTION.md`](docs/DISTRIBUTION.md) | F-Droid and direct-APK distribution, de-Googled builds, reproducibility |
-| [`docs/REPRODUCIBLE-BUILD.md`](docs/REPRODUCIBLE-BUILD.md) | Pinned toolchain, build steps, what's actually verified reproducible |
-| [`docs/GOVERNANCE.md`](docs/GOVERNANCE.md) | Licence, community stewardship, contribution model |
+| [`docs/HARDWARE-LORA.md`](docs/HARDWARE-LORA.md) | LoRa gateway plan, the 865 to 868 MHz band, node design |
+| [`docs/DISTRIBUTION.md`](docs/DISTRIBUTION.md) | F-Droid and direct APK, no Google services, reproducibility |
+| [`docs/REPRODUCIBLE-BUILD.md`](docs/REPRODUCIBLE-BUILD.md) | Pinned toolchain, build steps, what is verified reproducible |
+| [`docs/GOVERNANCE.md`](docs/GOVERNANCE.md) | Licence, stewardship, contribution model |
 | [`docs/COMPLIANCE.md`](docs/COMPLIANCE.md) | Spectrum compliance, licence, no-warranty position |
-| [`docs/ROADMAP.md`](docs/ROADMAP.md) | Phased delivery plan and milestones |
-| [`docs/REFERENCES.md`](docs/REFERENCES.md) | Citations, prior art, standards, further reading |
+| [`docs/ROADMAP.md`](docs/ROADMAP.md) | Phases and milestones |
+| [`docs/REFERENCES.md`](docs/REFERENCES.md) | Citations, prior art, standards |
+| [`docs/BETAR-TRANSITION.md`](docs/BETAR-TRANSITION.md) | The rename and repo-split tracker (Part 0 is the current state) |
 
-Docs written while the Android app still lived in this mono-repo, such as
-[`docs/DESIGN-BRIEF.md`](docs/DESIGN-BRIEF.md), [`docs/LOCALIZATION-UX.md`](docs/LOCALIZATION-UX.md),
-and [`docs/FEATURES.md`](docs/FEATURES.md), describe the app, not the protocol. They stay here
-for now, not yet moved to [Betar's own repo](https://github.com/konkomaji/betar).
-
-## Status
-
-**Pre-alpha.** Full detail, component by component, is in
-[`docs/IMPLEMENTATION-STATUS.md`](docs/IMPLEMENTATION-STATUS.md). This is the short version.
-
-**Rust core (`core/`, 191 tests passing):** identity (Ed25519 plus X25519), Noise `XX` handshake
-to Double Ratchet for 1:1 messaging, X3DH and hybrid post-quantum PQXDH (ML-KEM-1024 plus
-classical, via the `ml-kem` crate) for async first-contact bootstrap when both parties are never
-online at once, MLS groups (RFC 9420, via `openmls`) for larger groups, Argon2id
-passphrase-derived channels, envelope wire format plus Bloom-filter gossip summaries, a
-store-carry-forward mesh engine (gossip-on-contact, epidemic relay, TTL, rate limiting, an
-optional client puzzle), envelope-size padding (metadata protection against relay traffic
-analysis) wired into every addressing mode, encryption at rest (`redb` plus AEAD, a deliberate
-substitution for the design docs' SQLCipher, whose OpenSSL dependency would not build in this
-dev environment), and a full UniFFI surface covering all of it. A
-[DTN simulation harness](core/src/dtn_sim.rs) drives the real relay engine through scripted
-contact schedules with no hardware needed. Building it surfaced and fixed a real TTL-decrement
-gap in the gossip-relay path. A [wire-parser fuzzing harness](core/fuzz/) covers every
-untrusted-bytes-in parser. It cannot run on this Windows dev box, a documented MSVC/`cdylib`
-linker conflict, and needs Linux or CI.
-
-**The Android app moved to its own repository, [konkomaji/betar](https://github.com/konkomaji/betar),
-on 2026-07-29.** It depends on this repo's `core/` as a git submodule. What's built, what's
-released, and how to install it now lives in that repo's own README and release notes, not here.
-
-**What's not done yet in the protocol itself:** no independent security audit. This is a hard
-release gate, not attempted here, see [`docs/GOVERNANCE.md`](docs/GOVERNANCE.md) section 3. The
-wire-parser fuzzing harness has never actually run, blocked on the Windows/MSVC linker conflict
-above. LoRa is still design-only. No hardware has been acquired yet, see
-[`docs/HARDWARE-LORA.md`](docs/HARDWARE-LORA.md). The Nostr relay bridge is specified in
-[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) but not yet implemented in `core/`.
-
-Contributions to the protocol, the cryptography, and the research are welcome. See
-[`docs/GOVERNANCE.md`](docs/GOVERNANCE.md).
+Three docs describe the app, not the protocol. They stay here for now:
+[`docs/DESIGN-BRIEF.md`](docs/DESIGN-BRIEF.md) (section 0 is the current design, dated
+2026-12-04), [`docs/FEATURES.md`](docs/FEATURES.md), and
+[`docs/LOCALIZATION-UX.md`](docs/LOCALIZATION-UX.md) (retired on 2026-12-04).
 
 ## Repository layout
 
 ```
 project-mesh/
-├── WHITEPAPER.md, README.md    : design docs (see table above)
+├── README.md, WHITEPAPER.md    : overview and research paper
 ├── LICENSE                     : AGPL-3.0-or-later
-├── docs/                       : specifications, live status, progress log, and this site
+├── rust-toolchain.toml         : pinned Rust version
+├── .cargo/config.toml          : linker flags (16 KB page alignment for Android)
+├── docs/                       : specifications, live status, progress log
 └── core/                       : mesh-core, the shared Rust core
     ├── fuzz/                   : cargo-fuzz targets for every wire-format parser
     └── src/
         ├── identity.rs           : Ed25519 + X25519 identity, fingerprint
-        ├── crypto/                : Noise XX, Double Ratchet, X3DH, PQXDH, Channels, padding
-        ├── groups.rs              : MLS groups (RFC 9420, via openmls)
-        ├── envelope.rs            : wire format, content-derived envelope IDs
-        ├── bloom.rs                : Bloom filter (compact gossip summary vectors)
-        ├── engine.rs               : in-memory store, dedup, TTL, priority eviction
-        ├── persistence.rs          : encrypted-at-rest envelope store (redb + AEAD)
-        ├── durable.rs               : engine.rs + persistence.rs wired together (restart-safe)
-        ├── puzzle.rs                : client puzzle (optional proof-of-work anti-flood)
-        ├── relay.rs                 : mesh engine loop, gossip, relay, rate limiting, puzzle
-        ├── dtn_sim.rs                : DTN simulation harness (scripted contact schedules)
-        ├── transport.rs              : radio abstraction trait
-        ├── ffi.rs, ffi_groups.rs,     : UniFFI-exported surface: identity, crypto, MLS,
-        │   ffi_transport.rs,         :   transport callbacks, prekey/PQXDH, mesh node
-        │   ffi_node.rs, ffi_prekey.rs
+        ├── crypto/               : Noise XX, Double Ratchet, X3DH, PQXDH, channels,
+        │                           padding, onion packets
+        ├── groups.rs             : MLS groups (RFC 9420, via openmls)
+        ├── envelope.rs           : wire format, content-derived envelope IDs
+        ├── bloom.rs              : Bloom filter (gossip summary vectors)
+        ├── engine.rs             : in-memory store, dedup, TTL, priority eviction
+        ├── persistence.rs        : encrypted-at-rest envelope store (redb + AEAD)
+        ├── durable.rs            : engine + persistence together (restart-safe)
+        ├── puzzle.rs             : client puzzle (optional proof-of-work)
+        ├── relay.rs              : mesh engine loop, gossip, relay, rate limiting
+        ├── onion_relay.rs        : onion routing, intermediate-hop forwarding
+        ├── dtn_sim.rs            : DTN simulation harness
+        ├── transport.rs          : radio abstraction trait
+        └── ffi*.rs               : UniFFI surface: identity, crypto, MLS, transport,
+                                    prekeys, onion, mesh node
 ```
 
-The Android app (`android/`) lived here until 2026-07-29. It is now
-[konkomaji/betar](https://github.com/konkomaji/betar), consuming this `core/` as a submodule.
+## Building and testing the core
 
-## Building
+1. `cargo test --workspace` runs the Rust test suite for `mesh-core`.
+2. `cargo run --release --bin uniffi-bindgen -- generate --library target/release/mesh_core.dll --language kotlin --out-dir core/generated`
+   regenerates the Kotlin bindings. Use the `.so` or `.dylib` name on Linux or macOS.
 
-1. `cargo test` runs the full Rust test suite (191 tests) for `mesh-core`.
-2. `cargo run --release --bin uniffi-bindgen -- generate --library target/release/mesh_core.dll --language kotlin --out-dir core/generated` regenerates the Kotlin bindings.
+`core/` is a plain Rust crate. You do not need the Android SDK or NDK to build or test it.
+`rust-toolchain.toml` pins the Rust version. [`docs/REPRODUCIBLE-BUILD.md`](docs/REPRODUCIBLE-BUILD.md)
+lists the full toolchain. Reproducibility is verified on one machine only, not across machines.
 
-`rust-toolchain.toml` pins the exact Rust version this project builds with. No Android SDK or
-NDK is required to build or test `core/`. It is a plain Rust crate. See
-[`docs/REPRODUCIBLE-BUILD.md`](docs/REPRODUCIBLE-BUILD.md) for the full pinned toolchain and what
-reproducibility has actually been verified so far: same-machine, not yet cross-machine. To build
-the Android app itself, see [konkomaji/betar](https://github.com/konkomaji/betar)'s own README.
+To build the Android app, see the [Betar README](https://github.com/konkomaji/betar#building).
 
 ## Distribution
 
-Betar ships first through F-Droid and direct APK download, not an app store. App stores are a
-single point of control too: Apple and Google have both already removed Bitchat from their
-stores in specific countries at government request. A direct APK cannot be pulled the same way.
-Store listings may follow later as a convenience channel, never as the only path. See
-[`docs/DISTRIBUTION.md`](docs/DISTRIBUTION.md).
+Betar ships first through F-Droid and direct APK download, not through an app store. An app
+store is also a single point of control. Apple and Google both removed Bitchat from their
+stores in some countries at a government's request. A direct APK cannot be pulled back the same
+way. See [`docs/DISTRIBUTION.md`](docs/DISTRIBUTION.md).
 
 ## Licence
 
-Code: **[AGPL-3.0-or-later](LICENSE)** (copyleft, keeps forks open; see
-[`docs/GOVERNANCE.md`](docs/GOVERNANCE.md) for the rationale). Documentation: **CC BY-SA 4.0**.
+Code: **[AGPL-3.0-or-later](LICENSE)**. Copyleft keeps forks open. See
+[`docs/GOVERNANCE.md`](docs/GOVERNANCE.md) for the reasons. Documentation: **CC BY-SA 4.0**.
 
-## A note on scope and honesty
+## Scope and honesty
 
-I write this documentation to be explicit about what is hard or impossible: iOS background
-Bluetooth limits, the need for physical radio hardware to cover long distances, the fact that a
-pure mesh-local user without ever reaching a relay stays limited to local reach and thumbnail
-images, and the security properties the system does not provide. Building a communication tool
-that people's safety can depend on is only worth doing if the claims about it are true. Where
-something is aspirational rather than proven, I label it as such.
+These docs say what is hard or not possible. Examples: iOS limits background Bluetooth. Long
+distances need radio hardware. A user who never reaches a relay stays local and sees thumbnail
+images only. Some security properties are not provided at all. If a claim is a goal and not yet
+proven, the docs say so.
+
+Contributions to the protocol, the cryptography and the research are welcome. See
+[`docs/GOVERNANCE.md`](docs/GOVERNANCE.md).
 
 **Developed by [Konko Maji](https://konkomaji.com/)**

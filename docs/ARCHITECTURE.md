@@ -87,6 +87,10 @@ direct precedent for this design.
 └─────────────────────────────────────────────────────────────────┘
 ```
 
+Today the Nostr relay bridge, the feed and the Community Notes logic live in the Android app
+(Kotlin), not in the Rust core. The core gives them the Broadcast envelope and signing. The
+diagram shows the target placement.
+
 ### 3.1 Android UI navigation
 
 The presentation layer's screen graph, under
@@ -97,30 +101,31 @@ flowchart TD
     A[MainActivity] --> B[BetarTheme]
     B --> C{BetarApp: onboarded?}
     C -- no --> D[OnboardingFlow]
-    D --> D1[Language selection]
-    D1 --> D2[Intro pager, 3 panels]
-    D2 --> D3[Nickname]
-    D3 --> D4[Permissions explainer]
-    D4 --> D5[Battery guidance]
-    D5 --> C
+    D --> D1[Intro]
+    D1 --> D2[Identity]
+    D2 --> D3[Permissions explainer]
+    D3 --> D4[Battery guidance]
+    D4 --> C
     C -- yes --> E[BetarScaffold]
-    E --> F[MeshRibbon: Off / Looking / Connected]
-    E --> G{Bottom nav}
+    E --> G{Full-width bottom bar}
     G --> H[Feed tab]
-    G --> I[Nearby tab]
     G --> J[Chats tab]
-    G --> K[Profile tab]
-    H --> H1[Geohash room selector: block / city / region]
-    H --> H2[Post composer: text + thumbnail image + one-shot location]
-    H --> H3[Post detail: Community Notes fact-check thread]
-    I --> I1[Local mesh peer list, hop count, relay-bridge status]
-    J --> J1[DirectMessenger / ChannelMessenger / GroupMessenger]
-    K --> K1[Identity, Language, Appearance, Privacy, Panic wipe]
+    G --> K[You tab]
+    H --> P[Signal pill]
+    J --> P
+    P --> I[Nearby: peers and relay status]
+    H --> H1[Room selector: block / city / region / country]
+    H --> H2[Post composer: text and thumbnail image]
+    H --> H3[Post menu: Add a note first]
+    J --> J1[Direct, group and channel threads]
+    K --> K1[My code: QR and ID]
+    K --> K2[Appearance, Privacy, Panic wipe, Documents]
 ```
 
-This navigation graph describes the target structure for the pivot decided in this project's
-2026-10-31 session. It has not been built yet. `docs/IMPLEMENTATION-STATUS.md` tracks what
-exists today versus this target.
+This graph shows the structure after the 2026-12-03/04 redesign. There are three tabs and no
+FAB. Nearby opens from the signal pill, not from a tab. The redesign builds and passes lint. It
+has not run on a phone yet. `docs/IMPLEMENTATION-STATUS.md` lists the screens that are not
+restyled yet.
 
 ## 4. The radio abstraction
 
@@ -209,7 +214,8 @@ frames, because it talks to internet relays over WebSockets rather than to nearb
 - A simulation harness instantiates many virtual nodes with a synthetic mobility and contact
   model to measure delivery ratio and latency against density, a DTN evaluation.
 - Fuzzing covers every wire parser that accepts untrusted input.
-- Instrumented on-device tests cover radio drivers on representative low-end Android hardware.
+- Manual tests on real Android phones cover the radio drivers. Instrumented on-device tests do
+  not exist yet.
 
 ---
 

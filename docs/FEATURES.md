@@ -29,6 +29,8 @@ cryptography (`CRYPTOGRAPHY.md`) as before. The pivot changed the product, not t
   publishes that cluster's posts to the public Nostr relay network, and pulls down posts for
   the cluster in return. One device's internet connection, even briefly, extends reach past
   the local radius for everyone nearby.
+- **Multi-hop mesh.** A post can travel through several phones over Bluetooth before it
+  reaches you.
 - **No ranking algorithm.** Feed order is reverse-chronological. There is no server to run an
   engagement-ranking algorithm on, and I decided against building one even where it would be
   technically possible.
@@ -46,6 +48,7 @@ cryptography (`CRYPTOGRAPHY.md`) as before. The pivot changed the product, not t
   raw broadcast count. This stops one device submitting unlimited distinct-looking ratings
   under no identity at all; it does not stop a device wiping or reinstalling for a fresh
   identity and rating again, by design (no phone number, no account).
+- **Add a note from the post.** A post's ⋯ menu shows "Add a note" first.
 - **Decentralized scoring.** The scoring algorithm is public and deterministic. Any client or
   relay computes the same score locally from the same synced events. No single scorer is
   authoritative.
@@ -58,8 +61,10 @@ cryptography (`CRYPTOGRAPHY.md`) as before. The pivot changed the product, not t
 
 ## 4. Security
 
-- **End-to-end encryption everywhere**, including Feed posts, not only direct messages.
-  Betar has no unencrypted mode.
+- **End-to-end encryption for every chat.** Direct messages, groups and channels are always
+  encrypted. Betar has no unencrypted chat mode.
+- **Feed posts are public.** Posts, Community Notes and ratings are signed, not encrypted,
+  because everyone in a room must be able to read them.
 - **Panic wipe.** A hold-to-confirm gesture erases all local data immediately.
 - **Pubkey identity only.** Betar requires no phone number and no email address.
 
@@ -72,9 +77,14 @@ cryptography (`CRYPTOGRAPHY.md`) as before. The pivot changed the product, not t
 - **Relay bridge.** The Nostr protocol, not a custom gossip layer. Bitchat, my stated
   inspiration, already runs on real Nostr relays. Reusing the existing network means Betar's
   online tier works from day 1, with no new infrastructure required.
+- **Onion routing, fallback only.** A Sphinx-style onion path exists as a fallback. It is not
+  the default path for messages. Relaying for others is off by default.
 
-## 6. Distribution
+## 6. Platform, language and distribution
 
+- **Android 12 (API 31) or later.** iOS comes later. It is paused, not dropped.
+- **English (US) only.** Bengali and the in-app language picker were removed on 2026-12-03.
+  Community translations may come later.
 - **F-Droid and direct APK first.** App stores are themselves a ban chokepoint a government
   can pressure. Betar's store listing comes later, as a convenience channel, never as the
   only path to install it.
@@ -89,13 +99,16 @@ I decided against each of the following, with the reason stated:
 - **Interactive mini-apps or post "frames."** Farcaster's frames turned its feed into a
   platform for NFT and token promotion, not better discourse. I am not building a programmable
   post format.
-- **An unencrypted or public-only mode.** FireChat shipped without encryption and encouraged
-  real names. That design was its most-cited criticism. Betar encrypts everything, with no
-  exception.
+- **An unencrypted chat mode.** FireChat shipped without encryption and encouraged real
+  names. That design was its most-cited criticism. Betar encrypts every chat, with no
+  exception. Feed posts are public by design.
 - **Continuous live-location tracking.** This is the single highest-risk feature for a
   journalist or an activist. A compromised device or a compromised recipient exposes
   real-time whereabouts. Version 1 ships one-shot location sharing only. A continuous version
   needs its own safety design, including geofencing and auto-expiry, before I build it.
+
+- **Voice notes.** Cut from version 1 on 2026-12-03. Only a UI stub existed. It was removed with
+  the microphone permission.
 
 ## 8. What stayed the same
 
