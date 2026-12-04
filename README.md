@@ -1,5 +1,8 @@
 <div align="center">
-<img src="docs/assets/mesh-banner.png" width="100%" alt="Project Mesh: the protocol behind Betar, a social and chat network no government can switch off.">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/mesh-banner-dark.png">
+  <img src="docs/assets/mesh-banner-light.png" width="100%" alt="Project Mesh: the open protocol and Rust core behind Betar. The stack, from top: Betar app, UniFFI bindings, encryption, mesh routing, transports, and the Nostr relay bridge.">
+</picture>
 
 # Project Mesh
 
@@ -8,7 +11,9 @@
 *Delay-tolerant, end-to-end encrypted communication over Bluetooth LE and Wi-Fi Direct,*
 *bridged to the open Nostr relay network when any device reaches the internet.*
 
-[![Core tests](https://img.shields.io/badge/core%20tests-220%20passing-brightgreen)](core/)
+[![Core tests](https://img.shields.io/badge/core%20tests-220%20passing-0A7A5A)](core/)
+[![Rust](https://img.shields.io/badge/Rust-1.96-0A7A5A?logo=rust&logoColor=white)](rust-toolchain.toml)
+[![App](https://img.shields.io/badge/app-Betar%20for%20Android-0A7A5A?logo=android&logoColor=white)](https://github.com/konkomaji/betar)
 [![Code licence](https://img.shields.io/badge/code%20licence-AGPL--3.0--or--later-lightgrey)](LICENSE)
 [![Docs licence](https://img.shields.io/badge/docs%20licence-CC%20BY--SA%204.0-lightgrey)](docs/GOVERNANCE.md)
 [![Status](https://img.shields.io/badge/status-pre--alpha-orange)](docs/IMPLEMENTATION-STATUS.md)
@@ -52,6 +57,32 @@ device, one relay or one country's internet goes down, the rest of the network c
 Bitchat is the direct inspiration: Bluetooth mesh for local reach, public relays for longer
 reach, and no account or phone number. Project Mesh has its own independent cryptographic core.
 Betar adds a feed, Community Notes and group chat on top, not only direct messages.
+
+## How it works
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/travel-dark.png">
+  <img src="docs/assets/travel-light.png" width="100%" alt="How a post travels: 1, the sender's phone signs it. 2, it hops phone to phone over Bluetooth and Wi-Fi Direct. 3, when any phone is online, it reaches open Nostr relays. 4, people far away read it.">
+</picture>
+
+```mermaid
+flowchart TB
+  app["Betar app (Kotlin, Jetpack Compose)"] --> ffi["UniFFI bindings"]
+  ffi --> core
+  subgraph core["mesh-core (Rust)"]
+    direction TB
+    crypto["Encryption: Noise XX, Double Ratchet, PQXDH, MLS, onion fallback"]
+    route["Mesh routing: multi-hop store and forward, padded envelopes"]
+    crypto --> route
+  end
+  route --> ble["Bluetooth LE"]
+  route --> wfd["Wi-Fi Direct"]
+  app -. "when any phone is online" .-> nostr["Nostr relays"]
+```
+
+The app calls one Rust core through UniFFI. The core encrypts, pads and routes every envelope.
+Phones pass envelopes to each other over Bluetooth LE and Wi-Fi Direct. The Nostr relay bridge
+lives in the app today, not in the core.
 
 ## At a glance
 
