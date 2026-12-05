@@ -2722,3 +2722,30 @@ screens. Unused strings left by the You rewrite are not cleaned up.
 
 Website: a first static marketing site was started in `local/website/` (gitignored, offline,
 same design language). Not published.
+
+## 2026-12-04 to 12-05 -- Every screen restyled, website live
+
+Betar app (`konkomaji/betar`, `3ea9be1..684f7aa`, pushed):
+
+- Restyled the remaining screens: group and channel threads with a new Group info screen, Join
+  a channel, Private group, Scan a code, Verify, the New chat sheet, Nearby (now "Your signal"),
+  onboarding (one Welcome screen replaces the pager), Appearance, Privacy and the documents.
+- New UI: Private group has a "Join with invite" mode. Joining from an MLS Welcome had no screen
+  before.
+- Group and channel posts know which ones you sent, so your own messages sit on the right.
+  Channels keep this in memory only, so it is lost after a restart.
+- Fixed a false claim: the old Privacy screen ran a hold-to-erase gesture and then said
+  "Everything is gone", but nothing was erased. The core has `DurableStore::wipe` and Argon2id
+  passphrase derivation, but they are not exported over UniFFI and the app does not call them.
+  Wipe and Decoy passphrase now say "Not built yet". The README row is corrected.
+- Fixed the privacy document: it now says full-size photos go to a Blossom image server.
+- Removed 28 unused strings. Build and lint pass.
+- Not tested on a phone yet.
+
+Website: rebuilt with a three.js mesh background, a sourced shutdown-data section (Access Now,
+Top10VPN, Freedom House, NetBlocks via Iran International) and an interactive "cut the mesh"
+demo. Live at https://konkomaji.com/betar/ since 2026-12-05. Both repos use it as their homepage
+and link it from the README. Source stays local in `local/website-src` (gitignored).
+
+Next: test every restyled screen on the Pixel 6a and the Nothing phone, then replace the
+design-preview screens in the betar README with real screenshots.
